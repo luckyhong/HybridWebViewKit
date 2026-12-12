@@ -1,0 +1,54 @@
+{
+  "comment": "Page-to-native messages. Shared by the Swift and JavaScript test suites; limits are the defaults (1 MiB, depth 32).",
+  "valid": [
+    {
+      "name": "request with object params",
+      "raw": "{\"type\":\"request\",\"id\":\"r1\",\"method\":\"ui.toast\",\"params\":{\"text\":\"Hi\"}}",
+      "expect": { "type": "request", "id": "r1", "namespace": "ui", "method": "toast", "params": { "text": "Hi" } }
+    },
+    {
+      "name": "request without params",
+      "raw": "{\"type\":\"request\",\"id\":\"a-b_9\",\"method\":\"navigation.close\"}",
+      "expect": { "type": "request", "id": "a-b_9", "namespace": "navigation", "method": "close", "params": null }
+    },
+    {
+      "name": "request with camelCase method and unknown extra members",
+      "raw": "{\"type\":\"request\",\"id\":\"r2\",\"method\":\"navigation.setTitle\",\"params\":[1,true,null],\"extra\":1}",
+      "expect": { "type": "request", "id": "r2", "namespace": "navigation", "method": "setTitle", "params": [1, true, null] }
+    },
+    {
+      "name": "handshake",
+      "raw": "{\"type\":\"handshake\",\"id\":\"h1\",\"versions\":[\"1.0\",\"1.2\"],\"sdkVersion\":\"1.0.0\"}",
+      "expect": { "type": "handshake", "id": "h1", "versions": ["1.0", "1.2"], "sdkVersion": "1.0.0" }
+    }
+  ],
+  "invalid": [
+    { "name": "malformed JSON", "raw": "{\"type\":", "code": "invalid_message", "replyTo": null },
+    { "name": "not an object", "raw": "[1,2]", "code": "invalid_message", "replyTo": null },
+    { "name": "missing id", "raw": "{\"type\":\"request\",\"method\":\"ui.toast\"}", "code": "invalid_message", "replyTo": null },
+    { "name": "id too long", "raw": "{\"type\":\"request\",\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"method\":\"ui.toast\"}", "code": "invalid_message", "replyTo": null },
+    { "name": "id with forbidden characters", "raw": "{\"type\":\"request\",\"id\":\"r 1\",\"method\":\"ui.toast\"}", "code": "invalid_message", "replyTo": null },
+    { "name": "numeric id", "raw": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.toast\"}", "code": "invalid_message", "replyTo": null },
+    { "name": "unknown type", "raw": "{\"type\":\"ping\",\"id\":\"r1\"}", "code": "invalid_message", "replyTo": "r1" },
+    { "name": "method without namespace", "raw": "{\"type\":\"request\",\"id\":\"r1\",\"method\":\"toast\"}", "code": "invalid_message", "replyTo": "r1" },
+    { "name": "method with three parts", "raw": "{\"type\":\"request\",\"id\":\"r1\",\"method\":\"a.b.c\"}", "code": "invalid_message", "replyTo": "r1" },
+    { "name": "upper-case namespace", "raw": "{\"type\":\"request\",\"id\":\"r1\",\"method\":\"UI.toast\"}", "code": "invalid_message", "replyTo": "r1" },
+    { "name": "prototype pollution name", "raw": "{\"type\":\"request\",\"id\":\"r1\",\"method\":\"__proto__.x\"}", "code": "invalid_message", "replyTo": "r1" },
+    { "name": "handshake without versions", "raw": "{\"type\":\"handshake\",\"id\":\"h1\",\"versions\":[]}", "code": "invalid_message", "replyTo": "h1" },
+    { "name": "handshake with invalid version", "raw": "{\"type\":\"handshake\",\"id\":\"h1\",\"versions\":[\"1\"]}", "code": "invalid_message", "replyTo": "h1" }
+  ],
+  "outbound": [
+    {
+      "name": "success response",
+      "wire": { "id": "r1", "ok": true, "result": { "shared": true } }
+    },
+    {
+      "name": "failure response",
+      "wire": { "id": "r1", "ok": false, "error": { "code": "permission_denied", "message": "" } }
+    },
+    {
+      "name": "event",
+      "wire": { "type": "event", "name": "app.visibility", "data": { "visible": false } }
+    }
+  ]
+}

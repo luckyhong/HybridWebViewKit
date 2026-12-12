@@ -1,0 +1,24 @@
+{
+  "name": "@hybridweb/bridge",
+  "version": "1.0.0",
+  "description": "JavaScript SDK for HybridWebViewKit hybrid pages.",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luckyhong/HybridWebViewKit.git",
+    "directory": "JavaScript"
+  },
+  "homepage": "https://github.com/luckyhong/HybridWebViewKit/tree/main/JavaScript#readme",
+  "type": "module",
+  "main": "src/hybridweb-bridge.js",
+  "types": "types/hybridweb.d.ts",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "test": "node --test test/*.test.mjs"
+  }
+}

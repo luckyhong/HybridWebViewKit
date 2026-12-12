@@ -1,0 +1,25 @@
+/* Buttons */
+"button.ok" = "OK";
+"button.cancel" = "Cancel";
+"button.retry" = "Retry";
+"button.close" = "Close";
+
+/* Toolbar */
+"toolbar.back" = "Back";
+"toolbar.forward" = "Forward";
+"toolbar.reload" = "Reload";
+"toolbar.stop" = "Stop";
+"toolbar.share" = "Share";
+"toolbar.openInBrowser" = "Open in Browser";
+
+/* Failure titles */
+"error.offline" = "No internet connection";
+"error.timedOut" = "The page took too long to respond";
+"error.hostUnreachable" = "The server can't be reached";
+"error.insecureConnection" = "A secure connection can't be established";
+"error.httpStatus" = "The page can't be loaded (%d)";
+"error.unsupportedContent" = "This content can't be displayed";
+"error.contentProcessTerminated" = "The page stopped unexpectedly";
+"error.blockedByPolicy" = "This page can't be opened here";
+"error.other" = "The page can't be loaded";
+"error.hint" = "Check your connection and try again.";

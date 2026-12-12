@@ -1,0 +1,123 @@
+import HybridWebCore
+import XCTest
+
+final class HybridWebSessionConfigurationTests: XCTestCase {
+    private let url = URL(string: "https://app.example.com/index")!
+
+    private func bridge(_ rules: [HybridWebBridgeAccessRule]) -> HybridWebBridgeConfiguration {
+        HybridWebBridgeConfiguration(accessRules: rules)
+    }
+
+    private func expect(
+        _ configuration: HybridWebSessionConfiguration,
+        toThrow expected: HybridWebConfigurationError,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        do {
+            _ = try configuration.validated()
+            XCTFail("Expected \(expected)", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error, expected, file: file, line: line)
+        }
+    }
+
+    func testPresets() throws {
+        let browser = try HybridWebSessionConfiguration.browser(url).validated()
+        XCTAssertEqual(browser.mode.kind, .browser)
+        XCTAssertEqual(browser.appearance.forcedColorScheme, .light)
+        XCTAssertEqual(browser.downloads, .disabled)
+
+        let local = try HybridWebSessionConfiguration.localDocument(html: "<p>Hi</p>").validated()
+        XCTAssertEqual(local.mode.kind, .localDocument)
+        XCTAssertNil(local.appearance.forcedColorScheme)
+        XCTAssertEqual(local.title, .hidden)
+
+        let rule = HybridWebBridgeAccessRule(origin: .exact("https://app.example.com")!)
+        let hybrid = try HybridWebSessionConfiguration.hybrid(url, bridge: bridge([rule])).validated()
+        XCTAssertEqual(hybrid.mode.kind, .hybrid)
+    }
+
+    func testLocalDocumentRejectsRemoteRequest() {
+        let configuration = HybridWebSessionConfiguration(
+            mode: .localDocument(HybridWebLocalDocumentOptions()),
+            content: .url(url)
+        )
+        expect(configuration, toThrow: .contentSourceNotAllowed(.localDocument))
+    }
+
+    func testHybridRequiresRules() {
+        expect(.hybrid(url, bridge: bridge([])), toThrow: .bridgeWithoutAccessRules)
+    }
+
+    func testHybridRequiresTrustedInitialOrigin() {
+        let rule = HybridWebBridgeAccessRule(origin: .exact("https://other.example.com")!)
+        expect(.hybrid(url, bridge: bridge([rule])), toThrow: .initialOriginNotTrusted("https://app.example.com"))
+    }
+
+    func testHybridInitialOriginMustBeTrustedForMainFrame() {
+        let rule = HybridWebBridgeAccessRule(origin: .exact("https://app.example.com")!, frames: .allFrames)
+        XCTAssertNoThrow(try HybridWebSessionConfiguration.hybrid(url, bridge: bridge([rule])).validated())
+    }
+
+    func testBridgeLimitsMustBePositive() {
+        var limits = HybridWebBridgeLimits.default
+        limits.maxPendingRequests = 0
+        let rule = HybridWebBridgeAccessRule(origin: .exact("https://app.example.com")!)
+        let configuration = HybridWebSessionConfiguration.hybrid(url, bridge: HybridWebBridgeConfiguration(accessRules: [rule], limits: limits))
+        expect(configuration, toThrow: .nonPositiveValue("maxPendingRequests"))
+    }
+
+    func testNavigationTimeoutMustBePositive() {
+        var configuration = HybridWebSessionConfiguration.browser(url)
+        configuration.navigation.asyncDecisionTimeout = 0
+        expect(configuration, toThrow: .nonPositiveValue("asyncDecisionTimeout"))
+    }
+
+    func testExternalSchemesCannotIncludeWebKitSchemes() {
+        var configuration = HybridWebSessionConfiguration.browser(url)
+        configuration.navigation.allowedExternalSchemes = ["tel", "JavaScript"]
+        expect(configuration, toThrow: .invalidScheme("javascript"))
+    }
+
+    func testDownloadLimitMustBePositive() {
+        var configuration = HybridWebSessionConfiguration.browser(url)
+        configuration.downloads = HybridWebDownloadPolicy(isEnabled: true, maxBytes: 0)
+        expect(configuration, toThrow: .nonPositiveValue("downloads.maxBytes"))
+    }
+
+    func testIdentifiedDataStoreAvailability() {
+        var configuration = HybridWebSessionConfiguration.browser(url)
+        configuration.dataStore = .identified(UUID())
+        if #available(iOS 17, *) {
+            XCTAssertNoThrow(try configuration.validated())
+        } else {
+            expect(configuration, toThrow: .unavailableOnThisOSVersion("identified data store"))
+        }
+    }
+
+    func testContentSourceIdempotency() {
+        var post = URLRequest(url: url)
+        post.httpMethod = "post"
+        XCTAssertFalse(HybridWebContentSource.request(post).isIdempotent)
+        XCTAssertTrue(HybridWebContentSource.url(url).isIdempotent)
+        XCTAssertTrue(HybridWebContentSource.html("", baseURL: nil).isIdempotent)
+    }
+
+    func testVirtualHost() throws {
+        XCTAssertNil(HybridWebVirtualHost(scheme: "https", host: "x", resources: [:]))
+        XCTAssertNil(HybridWebVirtualHost(scheme: "1bad", host: "x", resources: [:]))
+        XCTAssertNil(HybridWebVirtualHost(scheme: "app-test", host: "", resources: [:]))
+
+        let host = try XCTUnwrap(HybridWebVirtualHost(scheme: "App-Test", host: "Fixtures", resources: ["/index.html": .html("<p>Hi</p>")]))
+        XCTAssertEqual(host.url(forPath: "index.html")?.absoluteString, "app-test://fixtures/index.html")
+        XCTAssertEqual(host.origin?.description, "app-test://fixtures")
+        XCTAssertEqual(host.resource(for: URL(string: "app-test://fixtures/index.html?x=1")!)?.mimeType, "text/html")
+        XCTAssertNil(host.resource(for: URL(string: "app-test://other/index.html")!))
+        XCTAssertNil(host.resource(for: URL(string: "app-test://fixtures/missing.html")!))
+
+        let source = HybridWebContentSource.virtualHost(host, path: "/index.html")
+        XCTAssertEqual(source.virtualHost, host)
+        XCTAssertEqual(source.initialURL?.absoluteString, "app-test://fixtures/index.html")
+    }
+}

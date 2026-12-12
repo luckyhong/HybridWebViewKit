@@ -1,0 +1,60 @@
+import Foundation
+
+/// A diagnostic event. Events never contain page content, request parameters, cookies or unredacted URLs.
+public enum HybridWebEvent: Sendable, Equatable {
+    /// The session started loading its content source or a host-requested reload.
+    case loadStarted(url: HybridWebRedactedURL)
+    /// The navigation policy chain decided a main-frame or sub-frame navigation.
+    case navigationDecided(
+        url: HybridWebRedactedURL,
+        isMainFrame: Bool,
+        decision: HybridWebNavigationDecisionKind,
+        rule: HybridWebNavigationRule
+    )
+    /// A main-frame document finished loading.
+    case loadFinished(url: HybridWebRedactedURL, duration: TimeInterval)
+    /// A main-frame load failed. Cancellations are not reported.
+    case loadFailed(url: HybridWebRedactedURL, error: HybridWebError)
+    /// The web content process terminated.
+    case contentProcessTerminated(url: HybridWebRedactedURL, willReload: Bool)
+    /// The bridge became usable for a page, or the page stopped being trusted.
+    case bridgeAvailabilityChanged(origin: String?, isAvailable: Bool, protocolVersion: HybridWebBridgeProtocolVersion?)
+    /// A bridge request completed. `errorCode` is `nil` on success.
+    case bridgeRequestCompleted(method: String, duration: TimeInterval, errorCode: HybridWebBridgeErrorCode?)
+    /// A bridge message was rejected before reaching a plugin (bad format, unauthorized, over a limit).
+    case bridgeMessageRejected(origin: String?, method: String?, errorCode: HybridWebBridgeErrorCode)
+    /// A download changed state.
+    case download(url: HybridWebRedactedURL, phase: HybridWebDownloadPhase)
+    /// The session released its web view.
+    case sessionClosed
+}
+
+/// Stages of a download, for diagnostics.
+public enum HybridWebDownloadPhase: String, Sendable, Hashable {
+    case started
+    case finished
+    case failed
+    case cancelled
+}
+
+/// An event with the context it happened in.
+public struct HybridWebEventRecord: Sendable, Equatable {
+    /// Identifies the session; stable for the session's lifetime, unrelated to the user or device.
+    public let sessionID: UUID
+    public let mode: HybridWebModeKind
+    public let timestamp: Date
+    public let event: HybridWebEvent
+
+    public init(sessionID: UUID, mode: HybridWebModeKind, timestamp: Date = Date(), event: HybridWebEvent) {
+        self.sessionID = sessionID
+        self.mode = mode
+        self.timestamp = timestamp
+        self.event = event
+    }
+}
+
+/// Receives diagnostic events. Called on the main actor; implementations should return quickly.
+public protocol HybridWebObservabilitySink: Sendable {
+    @MainActor
+    func record(_ record: HybridWebEventRecord)
+}

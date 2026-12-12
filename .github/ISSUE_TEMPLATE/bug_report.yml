@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Do not include real user data, cookies, tokens or production URLs.
+        Security problems go to a [private advisory](https://github.com/luckyhong/HybridWebViewKit/security/advisories/new).
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened, and what did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: A minimal session configuration, page or plugin that shows the problem.
+      render: swift
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Session mode
+      options: [browser, localDocument, hybrid, not sure]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: HybridWebViewKit version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Xcode and iOS versions
+      placeholder: "Xcode 16.4, iOS 18.5 simulator"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics
+      description: Bridge error codes, diagnostic events or console output (redact anything sensitive).
+      render: text

@@ -1,0 +1,94 @@
+# Changelog
+
+All notable changes to this package are documented here. The project follows
+[Semantic Versioning](https://semver.org); before 1.0 minor versions may contain breaking changes.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-11
+
+First public release.
+
+### Added
+- Package skeleton: `HybridWebCore`, `HybridWebRuntime`, `HybridWebUI`, umbrella `HybridWebViewKit`,
+  `HybridWebCapabilities`, `HybridWebDeviceCapabilities`.
+- Test support: local HTTP server and `TestSignal` for host-less simulator tests.
+- `HybridWebCore` model layer:
+  - Origins (`HybridWebOrigin`, `HybridWebOriginMatcher`) compared in punycode form.
+  - Session configuration with `browser` / `localDocument` / `hybrid` presets and `validated()`.
+  - Content sources, including in-memory virtual hosts.
+  - Navigation policy chain with a fixed rule order, host policies and a time-bounded asynchronous policy.
+  - Title resolution, user agent, appearance, header and cookie providers, data store, recovery, media,
+    download and debug policies.
+  - Bridge wire protocol 1.0: configuration and access rules, JSON values with size and depth limits,
+    stable error codes, envelopes, version negotiation; shared protocol fixtures for Swift and JavaScript.
+  - Redacted URLs, diagnostic events and error classification.
+  - `HybridWebHTMLDocument` with a nonce-based Content Security Policy.
+- `HybridWebRuntime`:
+  - `HybridWebSession` owns a `WKWebView`, loads the content source after cookie and header providers ran,
+    publishes `HybridWebState` (phase, URL, resolved title, progress, history, HTTP status, trust) and
+    one-off activities, and closes deterministically.
+  - Navigation delegate that answers every policy decision exactly once, converts attachments to downloads,
+    and keeps refused navigations from leaving the state in `loading`.
+  - New windows (`target="_blank"`, `window.open`) re-enter the policy chain; JavaScript dialogs always
+    complete, with default answers when no presenter is set or the session closes.
+  - Automatic recovery after web content process termination that never replays non-idempotent requests.
+  - `WKDownload` support through `HybridWebDownloadHandling`, in-memory virtual hosts served by a URL scheme
+    handler, and `HybridWebSessionGroup` for closing sessions and removing website data on sign-out.
+  - Package-internal user scripts and message handlers in a dedicated content world, and
+    `unloadContent()` / `restoreContentIfNeeded()` for releasing memory while keeping the content source.
+- Bridge (`HybridWebRuntime`):
+  - `HybridWebBridgePlugin` with raw and `Codable` methods (`HybridWebBridgeMethod.raw` / `.typed`), declared
+    events, `HybridWebBridgeCall` context and `HybridWebBridgeAuthorizing` for host business rules.
+  - Kernel enforcing access rules from WebKit's frame security origin, handshake and version negotiation,
+    message size and depth limits, pending and per-second limits, timeouts, and cancellation of every
+    pending request when the main-frame document changes or the session closes. Each message is answered
+    exactly once; internal errors never reach the page with details.
+  - SDK injected only into documents of trusted origins, re-evaluated after redirects; events delivered with
+    `HybridWebSession.emit(_:)` as argument values, only when declared and granted.
+- JavaScript SDK 1.0 (`JavaScript/`): dependency-free, `window.HybridWeb` with `ready`, `call`, `has`, `on`,
+  `off` and `HybridWebError`; re-handshakes after back-forward cache restores and lost handshakes; works as a
+  no-op (`isAvailable === false`) outside the app. Type declarations in `JavaScript/types/hybridweb.d.ts`.
+- `HybridWebUI`:
+  - `HybridWebView` for embedding: fill or self-sizing layout (scroll view content size, document height
+    after load, or a `ResizeObserver` that also reports shrinking), scroll behavior, transparency,
+    pull to refresh, session replacement for cell reuse, and content unloading.
+  - `HybridWebViewController` composed of reusable parts: progress bar, browser toolbar, failure view with
+    retry, and `HybridWebNavigationItemCoordinator` (page back interception, web history before pop or
+    dismiss, close button while the page has history). An optional `ItemProvider` lets hosts build the back
+    and close buttons in their own style.
+  - `HybridWebSystemDialogPresenter` (alerts always complete, also when dismissed by the system) and
+    `HybridWebFilePreviewDownloadHandler` (sanitized unique file names, Quick Look preview, cleanup).
+  - English and Simplified Chinese strings; hosts can override any string.
+- Plugin lifecycle: `HybridWebBridgePlugin.didAttach(to:)`, `documentDidChange(in:)` and `didDetach(from:)`
+  (default no-ops); sessions retain their plugins until they close. `HybridWebViewController` now leaves its
+  container on `window.close()` and bridge close requests.
+- `HybridWebCapabilities` (built-in plugins, no privacy usage descriptions needed):
+  - `app` (`getInfo` without device identifiers; `lifecycle`, `visibility`, `themeChanged`,
+    `safeAreaChanged` events), `navigation` (title, up to two buttons, back interception, close),
+    `ui` (toast, loading, alert, confirm, action sheet), `share`, `clipboard` (reading off by default),
+    `haptics`, `network` (status and `changed` event), `storage` (per-origin key-value with quota),
+    `router` (`open` through the route handler, `openExternal` for allowed schemes), `media.pickImages`
+    (downscaled JPEG data URLs within a size budget), `file.download` and `scanner.scan`.
+  - Replaceable host services: `HybridWebNavigationBarHosting`, `HybridWebInterfacePresenting`,
+    `HybridWebSharing`, `HybridWebKeyValueStore`, `HybridWebImagePicking`, `HybridWebCodeScanning`, with
+    UIKit defaults; `HybridWebStandardPlugins` creates the set and keeps the defaults alive.
+  - Every UI method answers exactly once and dismisses its UI when the call is cancelled.
+- `HybridWebDeviceCapabilities`: `camera.capture`, `album.saveImage` (image data URLs only, add-only access)
+  and `location.getCurrent`, each checking the Info.plist usage description first and mapping permission
+  states to `missing_usage_description`, `permission_denied` and `permission_restricted`.
+- Documentation: DocC catalog with articles on getting started, session modes, the security model, writing
+  plugins, the JavaScript SDK and migration; `SECURITY.md`; and an `Example/` app.
+
+### Fixed
+- `HybridWebUserAgentPolicy.appendingApplicationName(_:)` keeps WebKit's `Mobile/…` token, so pages that
+  look for it still treat the app as a mobile browser.
+- `HybridWebView` is transparent as soon as `isTransparent` is set, also before it has a session.
+- A self-sizing `HybridWebView` no longer reports heights measured in a session it has already replaced.
+
+### Project
+- Published as a standalone open-source repository under the MIT License, with GitHub Actions CI,
+  contribution guidelines and `scripts/` for tests and package checks.
+
+[Unreleased]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/luckyhong/HybridWebViewKit/releases/tag/v0.1.0

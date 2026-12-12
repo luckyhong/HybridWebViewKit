@@ -1,0 +1,108 @@
+#!/bin/sh
+# Runs the package's XCTest suites on an iOS Simulator (no application host needed),
+# followed by the JavaScript SDK tests when node is installed.
+#
+# Usage (from any directory):
+#   scripts/test.sh                       all tests on the lowest installed iOS version
+#   scripts/test.sh --os 18.3             a specific iOS version (prefix match: 18, 18.3, 26.0)
+#   scripts/test.sh --only HybridWebCoreTests[/Class[/method]]   (repeatable)
+#   scripts/test.sh --all-os              once on every installed iOS version
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+PACKAGE_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd -P)
+DERIVED_DATA="$PACKAGE_DIR/.build/xcode"
+
+OS_FILTER=""
+ONLY=""
+ALL_OS=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --os) OS_FILTER="$2"; shift 2 ;;
+        --only) ONLY="$ONLY $2"; shift 2 ;;
+        --all-os) ALL_OS=1; shift ;;
+        -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+        *) echo "error: unknown argument $1" >&2; exit 2 ;;
+    esac
+done
+
+# Prints "<udid> <iOS version> <name>" for one available iPhone per iOS version, oldest first.
+list_simulators() {
+    xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
+data = json.load(sys.stdin)["devices"]
+picked = []
+for runtime, devices in data.items():
+    match = re.search(r"iOS-(\d+)-(\d+)", runtime)
+    if not match:
+        continue
+    phones = [d for d in devices if d["name"].startswith("iPhone")]
+    if phones:
+        version = (int(match.group(1)), int(match.group(2)))
+        picked.append((version, phones[0]["udid"], phones[0]["name"]))
+for version, udid, name in sorted(picked):
+    print(udid, "%d.%d" % version, name)
+'
+}
+
+run_on() {
+    udid="$1"; version="$2"; shift 2; name="$*"
+    echo "==> iOS $version · $name"
+    set -- test -scheme HybridWebViewKit-Package -destination "id=$udid" \
+        -derivedDataPath "$DERIVED_DATA" -parallel-testing-enabled NO -collect-test-diagnostics never \
+        -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 300
+    for target in $ONLY; do
+        set -- "$@" "-only-testing:$target"
+    done
+    log=$(mktemp -t hybridweb-test)
+    if (cd "$PACKAGE_DIR" && xcodebuild "$@") >"$log" 2>&1; then status=0; else status=$?; fi
+    grep -E "error:|Test Case '.*' failed|\*\* TEST" "$log" || true
+    passed=$(grep -cE "Test Case '.*' passed" "$log" || true)
+    failed=$(grep -cE "Test Case '.*' failed" "$log" || true)
+    echo "    passed: $passed, failed: $failed"
+    if [ "$status" -ne 0 ]; then
+        echo "error: tests failed on iOS $version; full log: $log" >&2
+        return 1
+    fi
+    rm -f "$log"
+}
+
+SIMULATORS=$(list_simulators)
+if [ -z "$SIMULATORS" ]; then
+    echo "error: no iPhone simulator available; install an iOS runtime in Xcode → Settings → Components." >&2
+    exit 1
+fi
+
+if [ "$ALL_OS" -eq 1 ]; then
+    # Read from a here-document: a piped while loop runs in a subshell and would lose the exit status.
+    FAILED=0
+    while read -r udid version name; do
+        run_on "$udid" "$version" "$name" || FAILED=1
+    done <<SIMULATOR_LIST
+$SIMULATORS
+SIMULATOR_LIST
+    [ "$FAILED" -eq 0 ] || exit 1
+else
+    if [ -n "$OS_FILTER" ]; then
+        LINE=$(echo "$SIMULATORS" | awk -v os="$OS_FILTER" 'index($2, os) == 1 { print; exit }')
+    else
+        LINE=$(echo "$SIMULATORS" | head -n 1)
+    fi
+    if [ -z "$LINE" ]; then
+        echo "error: no iPhone simulator for iOS $OS_FILTER; installed versions:" >&2
+        echo "$SIMULATORS" | awk '{ print "  " $2 }' >&2
+        exit 1
+    fi
+    # shellcheck disable=SC2086
+    run_on $LINE
+fi
+
+if [ -z "$ONLY" ]; then
+    # The SDK has no dependencies; node's built-in test runner is enough.
+    if command -v node >/dev/null 2>&1; then
+        echo "==> JavaScript SDK tests"
+        node --test "$PACKAGE_DIR"/JavaScript/test/*.test.mjs
+    else
+        echo "warning: node not found, skipping the JavaScript SDK tests." >&2
+    fi
+fi
+echo "Done."

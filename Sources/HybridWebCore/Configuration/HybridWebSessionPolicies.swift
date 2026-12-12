@@ -1,0 +1,103 @@
+import Foundation
+
+/// Where a session keeps cookies, caches and web storage.
+public enum HybridWebDataStorePolicy: Sendable, Equatable {
+    /// The app's shared persistent store. Sessions see each other's cookies and storage.
+    case `default`
+    /// A private in-memory store owned by one session and discarded with it.
+    case nonPersistent
+    /// A persistent store separate from the default one. Requires iOS 17.
+    case identified(UUID)
+}
+
+/// Automatic recovery after the web content process terminates (for example under memory pressure).
+public struct HybridWebRecoveryPolicy: Sendable, Equatable {
+    /// Whether the session reloads by itself. Content that is not idempotent (a `POST` request) is never
+    /// reloaded automatically; the session reports the failure instead.
+    public var reloadsAutomatically: Bool
+    /// Maximum automatic reloads within ``automaticReloadWindow``. Further terminations are reported as failures.
+    public var maxAutomaticReloads: Int
+    /// Seconds over which automatic reloads are counted.
+    public var automaticReloadWindow: TimeInterval
+
+    public init(
+        reloadsAutomatically: Bool = true,
+        maxAutomaticReloads: Int = 2,
+        automaticReloadWindow: TimeInterval = 60
+    ) {
+        self.reloadsAutomatically = reloadsAutomatically
+        self.maxAutomaticReloads = maxAutomaticReloads
+        self.automaticReloadWindow = automaticReloadWindow
+    }
+}
+
+/// Audio and video behavior.
+public struct HybridWebMediaPolicy: Sendable, Equatable {
+    /// Whether videos play inline instead of full screen.
+    public var allowsInlinePlayback: Bool
+    /// Whether media playback must start from a user gesture.
+    public var requiresUserActionForPlayback: Bool
+    public var allowsPictureInPicture: Bool
+    public var allowsAirPlay: Bool
+    /// Response to pages asking for the camera or microphone through `getUserMedia`.
+    public var captureRequests: HybridWebMediaCaptureDecision
+
+    public init(
+        allowsInlinePlayback: Bool = true,
+        requiresUserActionForPlayback: Bool = true,
+        allowsPictureInPicture: Bool = true,
+        allowsAirPlay: Bool = true,
+        captureRequests: HybridWebMediaCaptureDecision = .deny
+    ) {
+        self.allowsInlinePlayback = allowsInlinePlayback
+        self.requiresUserActionForPlayback = requiresUserActionForPlayback
+        self.allowsPictureInPicture = allowsPictureInPicture
+        self.allowsAirPlay = allowsAirPlay
+        self.captureRequests = captureRequests
+    }
+}
+
+/// Response to a camera or microphone request from a page.
+public enum HybridWebMediaCaptureDecision: Sendable, Equatable {
+    /// Refuse without asking the user.
+    case deny
+    /// Let WebKit ask the user (the system prompt still requires usage descriptions in the app).
+    case prompt
+}
+
+/// Whether and how pages may download files.
+public struct HybridWebDownloadPolicy: Sendable, Equatable {
+    /// Whether downloads are allowed at all. When `false`, download navigations are cancelled.
+    public var isEnabled: Bool
+    /// Responses that cannot be displayed (for example `application/zip`) become downloads instead of errors.
+    public var downloadsUndisplayableResponses: Bool
+    /// Largest accepted download in bytes, or `nil` for no limit. Larger downloads are cancelled.
+    public var maxBytes: Int64?
+
+    public init(
+        isEnabled: Bool = false,
+        downloadsUndisplayableResponses: Bool = true,
+        maxBytes: Int64? = 100 * 1_024 * 1_024
+    ) {
+        self.isEnabled = isEnabled
+        self.downloadsUndisplayableResponses = downloadsUndisplayableResponses
+        self.maxBytes = maxBytes
+    }
+
+    /// Downloads are off.
+    public static let disabled = HybridWebDownloadPolicy()
+}
+
+/// Developer options. Leave them off in release builds.
+public struct HybridWebDebugOptions: Sendable, Equatable {
+    /// Whether Safari Web Inspector can attach. Applied on iOS 16.4 and later; ignored before.
+    public var isInspectable: Bool
+    /// Whether bridge messages are reported to the observability sink with their method names.
+    /// Parameters and results are never reported.
+    public var tracesBridgeMessages: Bool
+
+    public init(isInspectable: Bool = false, tracesBridgeMessages: Bool = false) {
+        self.isInspectable = isInspectable
+        self.tracesBridgeMessages = tracesBridgeMessages
+    }
+}

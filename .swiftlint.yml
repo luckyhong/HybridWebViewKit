@@ -1,0 +1,38 @@
+included:
+  - Sources
+  - Tests
+  - Example/HybridWebDemo
+excluded:
+  - .build
+disabled_rules:
+  - trailing_comma # the code base uses trailing commas in multi-line literals
+  - notification_center_detachment # observers are removed explicitly when a session detaches
+opt_in_rules:
+  - closure_spacing
+  - empty_count
+  - explicit_init
+  - first_where
+  - redundant_nil_coalescing
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+line_length:
+  warning: 160
+  ignores_comments: true
+  ignores_urls: true
+type_body_length:
+  warning: 400
+file_length:
+  warning: 500
+function_body_length:
+  warning: 60
+identifier_name:
+  min_length: 1
+  allowed_symbols: [_]
+nesting:
+  type_level: 2
+cyclomatic_complexity:
+  warning: 15
+function_parameter_count:
+  warning: 6
+large_tuple:
+  warning: 4

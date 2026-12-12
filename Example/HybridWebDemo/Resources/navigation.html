@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Navigation policy</title>
+<style>
+  :root { color-scheme: light; }
+  body { font: -apple-system-body; margin: 16px; line-height: 1.4; }
+  h1 { font: -apple-system-title2; margin: 0 0 8px; }
+  li { margin: 12px 0; }
+  small { color: #6c6c70; display: block; }
+</style>
+</head>
+<body>
+<h1>Tap a link</h1>
+<p>Each link is decided by the policy chain. The panel below shows the decision and the rule that made it.</p>
+<ul>
+  <li><a href="https://www.swift.org">https://www.swift.org</a>
+      <small>Allowed by the default rule; loads in place. Go back with the back button.</small></li>
+  <li><a href="https://www.swift.org" target="_blank">The same page with target="_blank"</a>
+      <small>New-window requests pass the same chain and load in the current view.</small></li>
+  <li><a href="https://blocked.example.com/offer">https://blocked.example.com/offer</a>
+      <small>Cancelled by a host policy.</small></li>
+  <li><a href="demo-route://settings">demo-route://settings</a>
+      <small>Routed by a host policy to a native screen.</small></li>
+  <li><a href="mailto:hello@example.com">mailto:hello@example.com</a>
+      <small>An allowed external scheme, handed to the system.</small></li>
+  <li><a href="http://example.com">http://example.com</a>
+      <small>Plain HTTP, blocked by a built-in rule before host policies run.</small></li>
+  <li><a href="other-app://open">other-app://open</a>
+      <small>An unknown custom scheme, cancelled by a built-in rule.</small></li>
+</ul>
+</body>
+</html>

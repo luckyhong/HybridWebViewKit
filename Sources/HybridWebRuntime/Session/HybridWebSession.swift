@@ -1,0 +1,373 @@
+import Combine
+import HybridWebCore
+import UIKit
+import WebKit
+
+/// A web page and everything around it: navigation policy, state, dialogs, downloads and recovery.
+///
+/// A session owns its `WKWebView`. Embed ``webView`` directly or through the UI module, call
+/// ``load()`` once, and call ``close()`` when the page goes away; a closed session cannot be reused.
+///
+/// The session never retains its host: dialog presenter, router and download handler are weak.
+@MainActor
+public final class HybridWebSession {
+    /// Identifies the session in diagnostics.
+    public let id = UUID()
+    /// The validated configuration the session was created with.
+    public let configuration: HybridWebSessionConfiguration
+    /// The web view showing the content. Do not replace its delegates.
+    public let webView: WKWebView
+
+    /// The current state.
+    public internal(set) var state = HybridWebState() {
+        didSet {
+            if state != oldValue {
+                stateSubject.send(state)
+            }
+        }
+    }
+
+    /// Emits the current state on subscription and every change after it, on the main thread.
+    public var statePublisher: AnyPublisher<HybridWebState, Never> {
+        stateSubject.eraseToAnyPublisher()
+    }
+
+    /// Emits one-off activities such as `window.close()` requests.
+    public var activityPublisher: AnyPublisher<HybridWebSessionActivity, Never> {
+        activitySubject.eraseToAnyPublisher()
+    }
+
+    /// Presents `alert`, `confirm` and `prompt`. Without one, dialogs complete with default answers.
+    public weak var dialogPresenter: (any HybridWebDialogPresenting)?
+    /// Handles `HybridWebNavigationDecision/route(_:)` decisions.
+    public weak var routeHandler: (any HybridWebRouteHandling)?
+    /// Receives downloads. Without one, downloads are cancelled.
+    public weak var downloadHandler: (any HybridWebDownloadHandling)?
+    /// Opens URLs for `HybridWebNavigationDecision/openExternally(_:)`.
+    public var externalURLOpener: any HybridWebExternalURLOpening = HybridWebSystemURLOpener()
+
+    let policyChain: HybridWebNavigationPolicyChain
+    private let titleResolver: HybridWebTitleResolver
+    private let stateSubject: CurrentValueSubject<HybridWebState, Never>
+    let activitySubject = PassthroughSubject<HybridWebSessionActivity, Never>()
+    private let navigationCoordinator: HybridWebNavigationCoordinator
+    private let uiCoordinator: HybridWebUIDelegateCoordinator
+    let downloadCoordinator: HybridWebDownloadCoordinator
+    private var observer: HybridWebWebViewObserver?
+
+    /// The next main-frame navigation loads the content source.
+    var initialNavigationPending = false
+    /// The WKNavigation returned when the content source was loaded, to recognize its commit.
+    var contentSourceNavigation: WKNavigation?
+    /// Whether the committed main-frame document is the content source.
+    var isShowingContentSource = false
+    /// HTTP method of the main-frame navigation most recently allowed, and of the committed one.
+    var pendingMainFrameMethod = "GET"
+    var committedMainFrameMethod = "GET"
+    var loadStartedAt: Date?
+    var automaticReloadDates: [Date] = []
+    private var contentLoadTask: Task<Void, Never>?
+    /// How many times the remote content source was requested; the first request is the initial load.
+    private var remoteContentLoadCount = 0
+    var hostColorScheme: HybridWebColorScheme?
+    /// A title set by the page through the bridge. Cleared on every main-frame commit.
+    var bridgeTitleOverride: String?
+    /// The bridge of a hybrid session; `nil` in other modes.
+    let bridgeKernel: HybridWebBridgeKernel?
+    /// The SDK user script, injected only while the main frame's origin is trusted.
+    let bridgeUserScript: WKUserScript?
+    var isBridgeUserScriptInstalled = false
+    /// Scripts added through `addInternalUserScript`, re-added when the SDK is removed.
+    var internalUserScripts: [WKUserScript] = []
+    /// Bridge plugins, retained until the session closes.
+    private(set) var bridgePlugins: [any HybridWebBridgePlugin]
+
+    /// Creates a session. The configuration is validated first.
+    ///
+    /// - Parameters:
+    ///   - configuration: What the session loads and how; fixed for the session's lifetime.
+    ///   - plugins: Bridge plugins; only allowed in `HybridWebMode/hybrid(_:)` sessions.
+    /// - Throws: Configuration problems, including `HybridWebConfigurationError/bridgePluginsRequireHybridMode`
+    ///   and `HybridWebConfigurationError/invalidBridgeRegistration(_:)`.
+    public init(
+        configuration: HybridWebSessionConfiguration,
+        plugins: [any HybridWebBridgePlugin] = []
+    ) throws(HybridWebConfigurationError) {
+        let configuration = try configuration.validated()
+        self.configuration = configuration
+        titleResolver = HybridWebTitleResolver(policy: configuration.title)
+        if case .hybrid(let bridge) = configuration.mode {
+            let registry = try HybridWebBridgeRegistry(plugins: plugins)
+            let kernel = HybridWebBridgeKernel(configuration: bridge, registry: registry)
+            bridgeKernel = kernel
+            bridgeUserScript = HybridWebBridgeScript.sdk(for: bridge).map { source in
+                WKUserScript(
+                    source: source,
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: !bridge.accessRules.contains { $0.frames == .allFrames },
+                    in: .page
+                )
+            }
+        } else {
+            guard plugins.isEmpty else { throw .bridgePluginsRequireHybridMode }
+            bridgeKernel = nil
+            bridgeUserScript = nil
+        }
+        bridgePlugins = plugins
+
+        var schemeHandlers: [String: any WKURLSchemeHandler] = [:]
+        if let host = configuration.content.virtualHost {
+            schemeHandlers[host.scheme] = HybridWebVirtualHostSchemeHandler(hosts: [host])
+        }
+        policyChain = HybridWebNavigationPolicyChain(
+            mode: configuration.mode,
+            configuration: configuration.navigation,
+            internalSchemes: Set(schemeHandlers.keys)
+        )
+        webView = HybridWebWebViewFactory.makeWebView(for: configuration, schemeHandlers: schemeHandlers)
+
+        let initialState = HybridWebState(title: titleResolver.resolve(pageTitle: nil))
+        state = initialState
+        stateSubject = CurrentValueSubject(initialState)
+        navigationCoordinator = HybridWebNavigationCoordinator()
+        uiCoordinator = HybridWebUIDelegateCoordinator()
+        downloadCoordinator = HybridWebDownloadCoordinator()
+
+        navigationCoordinator.session = self
+        uiCoordinator.session = self
+        downloadCoordinator.session = self
+        webView.navigationDelegate = navigationCoordinator
+        webView.uiDelegate = uiCoordinator
+        observer = HybridWebWebViewObserver(webView: webView) { [weak self] in
+            self?.refreshWebViewState()
+        }
+        installBridge()
+        for plugin in bridgePlugins {
+            plugin.didAttach(to: self)
+        }
+    }
+
+    // MARK: - User intents
+
+    /// Loads the content source. Calling it again restarts the content source from scratch.
+    public func load() {
+        guard !isClosed else { return }
+        loadContentSource()
+    }
+
+    /// Reloads the current page. Before anything was committed, loads the content source.
+    ///
+    /// Reloading the content source asks header and cookie providers again.
+    public func reload() {
+        guard !isClosed else { return }
+        if webView.url == nil || isShowingContentSource {
+            loadContentSource()
+        } else {
+            webView.reload()
+        }
+    }
+
+    public func stopLoading() {
+        guard !isClosed else { return }
+        contentLoadTask?.cancel()
+        webView.stopLoading()
+        refreshPhaseAfterInterruption()
+    }
+
+    public func goBack() {
+        guard !isClosed, webView.canGoBack else { return }
+        webView.goBack()
+    }
+
+    public func goForward() {
+        guard !isClosed, webView.canGoForward else { return }
+        webView.goForward()
+    }
+
+    /// Whether ``unloadContent()`` released the page and ``restoreContentIfNeeded()`` has not run yet.
+    public private(set) var isContentUnloaded = false
+
+    /// Replaces the page with an empty document to free memory, keeping the session usable.
+    ///
+    /// Intended for off-screen embedded pages without navigation controls (for example in a
+    /// scrolled-away cell): the empty document becomes a history entry, and page state such as scroll
+    /// position and form input is lost. The phase stays ``HybridWebPhase/idle`` until restored.
+    public func unloadContent() {
+        guard !isClosed, !isContentUnloaded else { return }
+        contentLoadTask?.cancel()
+        webView.stopLoading()
+        isContentUnloaded = true
+        webView.loadHTMLString("", baseURL: nil)
+        state.phase = .idle
+        state.progress = 0
+    }
+
+    /// Loads the content source again after ``unloadContent()``. Does nothing otherwise.
+    public func restoreContentIfNeeded() {
+        guard !isClosed, isContentUnloaded else { return }
+        isContentUnloaded = false
+        loadContentSource()
+    }
+
+    /// Stops everything, answers pending dialogs, cancels downloads and detaches from the web view.
+    /// Idempotent. The web view stays in whatever view hierarchy the host put it in.
+    public func close() {
+        guard !isClosed else { return }
+        contentLoadTask?.cancel()
+        webView.stopLoading()
+        observer?.invalidate()
+        observer = nil
+        uiCoordinator.completePendingDialogs()
+        downloadCoordinator.cancelAll()
+        bridgeKernel?.close()
+        let plugins = bridgePlugins
+        bridgePlugins = []
+        for plugin in plugins {
+            plugin.didDetach(from: self)
+        }
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.configuration.userContentController.removeAllUserScripts()
+        webView.configuration.userContentController.removeAllScriptMessageHandlers()
+        state.phase = .closed
+        state.progress = 0
+        record(.sessionClosed)
+        stateSubject.send(completion: .finished)
+        activitySubject.send(completion: .finished)
+    }
+
+    /// Tells a session that follows the host's appearance about the current color scheme.
+    ///
+    /// Sessions with a forced appearance ignore the call.
+    public func applyHostColorScheme(_ colorScheme: HybridWebColorScheme) {
+        guard !isClosed, case .followsHost(let adapter) = configuration.appearance else { return }
+        hostColorScheme = colorScheme
+        webView.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
+        if let script = adapter?.script(applying: colorScheme) {
+            webView.evaluateJavaScript(script, in: nil, in: HybridWebWebViewFactory.internalContentWorld)
+        }
+    }
+
+    /// Evaluates script in the page's content world. Not part of the stable API: pages should be
+    /// driven through the bridge. Intended for tests and for migrating legacy components.
+    ///
+    /// - Returns: The JSON-compatible result; `.null` for `undefined` and non-JSON results.
+    @_spi(HybridWebUnsafe)
+    public func evaluateJavaScript(_ script: String) async throws -> HybridWebJSONValue {
+        try await withCheckedThrowingContinuation { continuation in
+            webView.evaluateJavaScript(script, in: nil, in: .page) { result in
+                switch result {
+                case .success(let value):
+                    let json = try? HybridWebJSONValue(foundationObject: value, maxDepth: 64)
+                    continuation.resume(returning: json ?? .null)
+                case .failure(let error):
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    // MARK: - Content loading
+
+    var isClosed: Bool {
+        state.phase == .closed
+    }
+
+    func loadContentSource() {
+        contentLoadTask?.cancel()
+        contentLoadTask = nil
+        initialNavigationPending = true
+        bridgeTitleOverride = nil
+        state.phase = .loading
+        state.httpStatusCode = nil
+        record(.loadStarted(url: HybridWebRedactedURL(configuration.content.initialURL)))
+
+        switch configuration.content {
+        case .request(let request):
+            contentLoadTask = Task { [weak self] in
+                await self?.loadRemoteContent(request)
+            }
+        case .html(let html, let baseURL):
+            contentSourceNavigation = webView.loadHTMLString(html, baseURL: baseURL)
+        case .fileURL(let url, let readAccessURL):
+            contentSourceNavigation = webView.loadFileURL(url, allowingReadAccessTo: readAccessURL)
+        case .data(let data, let mimeType, let encoding, let baseURL):
+            contentSourceNavigation = webView.load(
+                data,
+                mimeType: mimeType,
+                characterEncodingName: encoding,
+                baseURL: baseURL
+            )
+        case .virtualHost(let host, let path):
+            guard let url = host.url(forPath: path) else {
+                fail(with: HybridWebError(URLError(.badURL)))
+                return
+            }
+            contentSourceNavigation = webView.load(URLRequest(url: url))
+        }
+    }
+
+    /// Applies cookie and header providers, then loads the request.
+    private func loadRemoteContent(_ original: URLRequest) async {
+        guard let url = original.url else {
+            fail(with: HybridWebError(URLError(.badURL)))
+            return
+        }
+        let cookieStore = webView.configuration.websiteDataStore.httpCookieStore
+        for provider in configuration.cookies {
+            for cookie in await provider.cookies(for: url) {
+                if let httpCookie = cookie.httpCookie {
+                    await cookieStore.setCookie(httpCookie)
+                }
+            }
+        }
+        var request = original
+        let isInitialLoad = remoteContentLoadCount == 0
+        remoteContentLoadCount += 1
+        for provider in configuration.requestHeaders {
+            for (name, value) in await provider.headerFields(for: url, isInitialLoad: isInitialLoad) {
+                request.setValue(value, forHTTPHeaderField: name)
+            }
+        }
+        guard !Task.isCancelled, !isClosed else { return }
+        contentSourceNavigation = webView.load(request)
+    }
+
+    // MARK: - State
+
+    func refreshWebViewState() {
+        guard !isClosed else { return }
+        var next = state
+        next.url = webView.url
+        next.pageTitle = webView.title
+        next.title = titleResolver.resolve(pageTitle: webView.title, bridgeOverride: bridgeTitleOverride)
+        next.progress = webView.estimatedProgress
+        next.canGoBack = webView.canGoBack
+        next.canGoForward = webView.canGoForward
+        // WebKit updates `url` and `isLoading` before it calls `didStartProvisionalNavigation`;
+        // keep the phase consistent with them so a new URL is never reported as finished.
+        if isContentUnloaded {
+            next.phase = .idle
+        } else if webView.isLoading, next.phase == .finished || next.phase == .idle {
+            next.phase = .loading
+        } else if !webView.isLoading, next.phase == .loading, webView.url != nil, !initialNavigationPending {
+            // Loading stopped without a commit (for example a refused link); keep showing the old page.
+            next.phase = .finished
+        }
+        next.isTrusted = isTrustedForBridge(webView.url)
+        state = next
+    }
+
+    private func isTrustedForBridge(_ url: URL?) -> Bool {
+        guard case .hybrid(let bridge) = configuration.mode, let url, let origin = HybridWebOrigin(url: url) else {
+            return false
+        }
+        return bridge.trusts(origin, isMainFrame: true)
+    }
+
+    func record(_ event: HybridWebEvent) {
+        configuration.observability?.record(
+            HybridWebEventRecord(sessionID: id, mode: configuration.mode.kind, event: event)
+        )
+    }
+}

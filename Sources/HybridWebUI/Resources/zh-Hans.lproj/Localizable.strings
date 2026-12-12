@@ -1,0 +1,25 @@
+/* Buttons */
+"button.ok" = "确定";
+"button.cancel" = "取消";
+"button.retry" = "重试";
+"button.close" = "关闭";
+
+/* Toolbar */
+"toolbar.back" = "后退";
+"toolbar.forward" = "前进";
+"toolbar.reload" = "刷新";
+"toolbar.stop" = "停止";
+"toolbar.share" = "分享";
+"toolbar.openInBrowser" = "在浏览器中打开";
+
+/* Failure titles */
+"error.offline" = "网络未连接";
+"error.timedOut" = "页面响应超时";
+"error.hostUnreachable" = "无法连接到服务器";
+"error.insecureConnection" = "无法建立安全连接";
+"error.httpStatus" = "页面加载失败（%d）";
+"error.unsupportedContent" = "无法显示该内容";
+"error.contentProcessTerminated" = "页面意外停止";
+"error.blockedByPolicy" = "该页面无法在此打开";
+"error.other" = "页面加载失败";
+"error.hint" = "请检查网络后重试。";

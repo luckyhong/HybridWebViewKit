@@ -1,0 +1,96 @@
+# Security Model
+
+How the package decides what a page may load and which native code it may call.
+
+## Overview
+
+The package treats every page as untrusted input. Three mechanisms protect the app:
+
+1. The trust level of a session is fixed when you create it (<doc:SessionModes>).
+2. Every navigation passes a policy chain whose safety rules come before your rules.
+3. Bridge calls are authorized by origin, frame and method, and the origin always comes from WebKit.
+
+### Navigation policy chain
+
+Each navigation request becomes a ``HybridWebNavigationRequest`` and is evaluated in a fixed order. The
+first rule with an opinion decides:
+
+1. **Structure.** A request without a URL is cancelled.
+2. **Scheme safety.** `javascript:`, unexpected `about:`, top-level `data:` and stray `file:` URLs are
+   cancelled.
+3. **Insecure HTTP.** Plain `http` is blocked unless ``HybridWebNavigationConfiguration/insecureHTTP``
+   allows the host.
+4. **Mode.** Link handling in local documents, and a hybrid main frame leaving its trusted origins.
+5. **Host policies.** Your ``HybridWebNavigationPolicy`` values, in order.
+6. **Async host policy.** One ``HybridWebAsyncNavigationPolicy``. If it does not answer within
+   ``HybridWebNavigationConfiguration/asyncDecisionTimeout``, the navigation is cancelled.
+7. **Downloads** that WebKit flags.
+8. **Custom schemes.** Schemes in ``HybridWebNavigationConfiguration/allowedExternalSchemes`` open
+   externally, but only from the main frame. Other custom schemes are cancelled.
+9. **Default.** Everything else is allowed.
+
+Host policies never see requests the safety rules already rejected, so they cannot re-enable them. Each
+decision is a ``HybridWebNavigationDecision``: allow, cancel, open externally, route inside the app,
+download, or replace with another request. Each decision is answered exactly once.
+``HybridWebNavigationRule`` in diagnostic events records which rule decided.
+
+```swift
+let blocksPayments = HybridWebNavigationPolicyClosure { request in
+    request.url?.host == "pay.example.com" ? .cancel : nil
+}
+configuration.navigation.hostPolicies = [blocksPayments]
+```
+
+Requests for a new window (`target="_blank"`, `window.open`) enter the same chain. After the chain allows
+one, ``HybridWebNavigationConfiguration/newWindowBehavior`` decides whether it loads in the current view,
+opens externally, or is ignored. The package never creates extra web views.
+
+### Bridge authorization
+
+In a hybrid session, a call reaches a plugin only after all of these checks pass:
+
+1. The calling frame's origin, taken from WebKit's `WKFrameInfo.securityOrigin`, matches a
+   ``HybridWebBridgeAccessRule``. Anything the page reports about itself is ignored.
+2. The rule covers the frame. Rules apply to the main frame only unless they say
+   ``HybridWebBridgeFrameScope/allFrames``. A sub-frame needs its own matching origin either way.
+3. The rule grants the method, through ``HybridWebBridgeMethodSelector``.
+4. The frame completed the handshake and negotiated a protocol version.
+5. The message is within ``HybridWebBridgeLimits``: size, nesting depth, pending requests and requests per
+   second.
+6. Your ``HybridWebBridgeAuthorizing`` object, if set, allows the call. This is where business rules
+   belong, for example "signed-in users only".
+
+Origins compare scheme, host and port after normalization: lower case, default ports, and punycode for
+international domains. ``HybridWebOriginMatcher/domainAndSubdomains(host:scheme:)`` must be chosen explicitly; trusting
+`example.com` never implies trusting `sub.example.com`.
+
+Every request is answered exactly once. Requests of a document are cancelled when the main frame commits
+a new document, when the web content process terminates, and when the session closes. Late results of an
+old document are dropped. Errors other than ``HybridWebBridgeError`` reach the page as `internal_error`,
+without their description.
+
+### Events
+
+``HybridWebSession/emit(_:)`` delivers only events that a plugin declared. They go only to a main frame
+that completed the handshake with an origin whose rules grant the event's namespace. Event data travels as
+an argument value and is never spliced into script source.
+
+### Script isolation
+
+The SDK is added to documents of trusted origins only, and is re-evaluated after every redirect. Package
+scripts (height measurement, appearance adapters) run in a separate `WKContentWorld`, so page scripts can
+neither see nor replace them. The package never overrides `navigator.userAgent` with script; user agent
+changes go through WebKit, so HTTP headers and JavaScript agree.
+
+### Process termination and dialogs
+
+When the web content process terminates, the session reloads automatically within the limits of
+``HybridWebRecoveryPolicy``. Content that is not idempotent, such as a `POST` request, is never reloaded; the session reports the failure instead. JavaScript
+dialogs always complete. Without a presenter, or after the session closes, `alert` returns, `confirm`
+answers `false` and `prompt` answers `nil`.
+
+### Privacy
+
+Diagnostic events carry ``HybridWebRedactedURL`` values: scheme, host and path only, never query strings or
+fragments. Bridge tracing (``HybridWebDebugOptions/tracesBridgeMessages``) records method names, never
+parameters or results.

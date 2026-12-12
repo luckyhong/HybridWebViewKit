@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hybrid page</title>
+<style>
+  :root { color-scheme: light; }
+  body { font: -apple-system-body; margin: 16px; line-height: 1.4; }
+  h1 { font: -apple-system-title2; margin: 0 0 4px; }
+  section { margin: 20px 0; }
+  h2 { font: -apple-system-headline; margin: 0 0 8px; }
+  button { font: -apple-system-body; margin: 4px 6px 4px 0; padding: 8px 12px; border-radius: 8px;
+           border: 1px solid #c7c7cc; background: #f2f2f7; color: #007aff; }
+  input { font: -apple-system-body; padding: 8px; border-radius: 8px; border: 1px solid #c7c7cc; width: 60%; }
+  pre { background: #f2f2f7; padding: 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-word;
+        font: 13px ui-monospace, monospace; max-height: 240px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Hybrid page</h1>
+<p id="status">Waiting for the bridge…</p>
+
+<section>
+  <h2>Built-in plugins</h2>
+  <button data-call="app.getInfo">app.getInfo</button>
+  <button data-call="ui.toast" data-params='{"message":"Hello from the page"}'>ui.toast</button>
+  <button data-call="ui.confirm" data-params='{"title":"Confirm","message":"Continue?"}'>ui.confirm</button>
+  <button data-call="haptics.notification" data-params='{"type":"success"}'>haptics</button>
+  <button data-call="share.open" data-params='{"text":"Shared from a hybrid page","url":"https://www.swift.org"}'>share.open</button>
+  <button id="storage">storage.set + get</button>
+  <button id="buttons">navigation.setButtons</button>
+</section>
+
+<section>
+  <h2>Custom plugin</h2>
+  <input id="name" value="Ada" aria-label="Name">
+  <button id="hello">greeting.hello</button>
+  <p id="count">greeting.changed: no events yet</p>
+</section>
+
+<section>
+  <h2>Refused calls</h2>
+  <button data-call="clipboard.readText">clipboard.readText (not granted)</button>
+  <button data-call="greeting.hello" data-params='{"name":"   "}'>greeting.hello (invalid params)</button>
+  <button data-call="unknown.method">unknown.method</button>
+</section>
+
+<pre id="log"></pre>
+
+<script>
+  const log = document.getElementById('log');
+  const show = (label, value) => {
+    log.textContent = `${label}\n${JSON.stringify(value, null, 2)}\n\n` + log.textContent;
+  };
+
+  async function call(method, params) {
+    try {
+      show(`✔ ${method}`, await HybridWeb.call(method, params));
+    } catch (error) {
+      show(`✘ ${method}`, { code: error.code, message: error.message });
+    }
+  }
+
+  async function start() {
+    const status = document.getElementById('status');
+    if (!window.HybridWeb || !HybridWeb.isAvailable) {
+      status.textContent = 'Not running inside the app: the bridge is unavailable.';
+      return;
+    }
+    try {
+      const info = await HybridWeb.ready();
+      status.textContent = `Bridge ${info.version}: ${info.methods.length} methods, ${info.events.length} events granted.`;
+    } catch (error) {
+      status.textContent = `Handshake failed: ${error.code}`;
+      return;
+    }
+
+    document.querySelectorAll('[data-call]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const params = button.dataset.params ? JSON.parse(button.dataset.params) : undefined;
+        call(button.dataset.call, params);
+      });
+    });
+
+    document.getElementById('storage').addEventListener('click', async () => {
+      await call('storage.set', { key: 'lastVisit', value: new Date().toISOString() });
+      await call('storage.get', { key: 'lastVisit' });
+    });
+
+    document.getElementById('buttons').addEventListener('click', () => {
+      call('navigation.setButtons', { buttons: [{ id: 'refresh', systemImage: 'arrow.clockwise' }] });
+    });
+
+    document.getElementById('hello').addEventListener('click', () => {
+      call('greeting.hello', { name: document.getElementById('name').value });
+    });
+
+    HybridWeb.on('greeting.changed', ({ count }) => {
+      document.getElementById('count').textContent = `greeting.changed: count is ${count}`;
+    });
+    HybridWeb.on('navigation.buttonTapped', ({ id }) => {
+      show('navigation.buttonTapped', { id });
+      if (id === 'refresh') location.reload();
+    });
+    HybridWeb.on('app.visibility', (data) => show('app.visibility', data));
+  }
+
+  start();
+</script>
+</body>
+</html>
