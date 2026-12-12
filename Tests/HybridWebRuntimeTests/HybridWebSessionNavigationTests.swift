@@ -11,8 +11,8 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
     <a id="store" href="itms-apps://apps.apple.com/app/id1">store</a>
     <a id="file" href="/file.txt">file</a>
     <a id="route" href="/route-me">route</a>
-    <a id="big" href="/big.bin">big</a>
-    <a id="unsized" href="/unsized.bin">unsized</a>
+    <a id="big" href="/big.txt">big</a>
+    <a id="unsized" href="/unsized.txt">unsized</a>
     """
 
     override func setUp() async throws {
@@ -21,11 +21,13 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
         server.route("/next", response: .html("<title>Next</title>"))
         server.route("/pay", response: .html("<title>Pay</title>"))
         server.route("/file.txt", response: .attachment(Data("hello".utf8), fileName: "file.txt", mimeType: "text/plain"))
+        // Plain text keeps the size tests fast: `application/octet-stream` still goes through a
+        // QuickLook check on the iOS 27.0 simulator that takes seconds, `nosniff` or not.
         let twoKiB = Data(repeating: 0x61, count: 2_048)
-        server.route("/big.bin", response: .attachment(twoKiB, fileName: "big.bin", mimeType: "application/octet-stream"))
-        var unsized = LocalHTTPResponse.attachment(twoKiB, fileName: "unsized.bin", mimeType: "application/octet-stream")
+        server.route("/big.txt", response: .attachment(twoKiB, fileName: "big.txt", mimeType: "text/plain"))
+        var unsized = LocalHTTPResponse.attachment(twoKiB, fileName: "unsized.txt", mimeType: "text/plain")
         unsized.omitsContentLength = true
-        server.route("/unsized.bin", response: unsized)
+        server.route("/unsized.txt", response: unsized)
     }
 
     private func loadStart(_ configure: (inout HybridWebSessionConfiguration) -> Void = { _ in }) async throws -> HybridWebSession {
@@ -139,11 +141,11 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
     }
 
     func testDownloadWithLengthOverLimitFails() async throws {
-        try await assertDownloadIsRefusedAsTooLarge(link: "big", fileName: "big.bin")
+        try await assertDownloadIsRefusedAsTooLarge(link: "big", fileName: "big.txt")
     }
 
     func testDownloadWithoutLengthIsCancelledOverLimit() async throws {
-        try await assertDownloadIsRefusedAsTooLarge(link: "unsized", fileName: "unsized.bin")
+        try await assertDownloadIsRefusedAsTooLarge(link: "unsized", fileName: "unsized.txt")
     }
 
     private func assertDownloadIsRefusedAsTooLarge(link: String, fileName: String) async throws {
