@@ -33,6 +33,7 @@ extension HybridWebSession {
     func installBridge() {
         guard let bridgeKernel else { return }
         bridgeKernel.session = self
+        bridgeKernel.tracesRequests = configuration.debug.tracesBridgeMessages
         bridgeKernel.record = { [weak self] event in
             self?.record(event)
         }

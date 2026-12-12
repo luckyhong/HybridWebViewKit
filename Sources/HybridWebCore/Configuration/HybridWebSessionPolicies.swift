@@ -92,8 +92,10 @@ public struct HybridWebDownloadPolicy: Sendable, Equatable {
 public struct HybridWebDebugOptions: Sendable, Equatable {
     /// Whether Safari Web Inspector can attach. Applied on iOS 16.4 and later; ignored before.
     public var isInspectable: Bool
-    /// Whether bridge messages are reported to the observability sink with their method names.
-    /// Parameters and results are never reported.
+    /// Whether every completed bridge request is reported to the observability sink as
+    /// ``HybridWebEvent/bridgeRequestCompleted(method:duration:errorCode:)``, with its method name.
+    /// Parameters and results are never reported. Rejected messages and bridge availability changes
+    /// are security signals and are reported whatever this option says.
     public var tracesBridgeMessages: Bool
 
     public init(isInspectable: Bool = false, tracesBridgeMessages: Bool = false) {

@@ -92,5 +92,6 @@ answers `false` and `prompt` answers `nil`.
 ### Privacy
 
 Diagnostic events carry ``HybridWebRedactedURL`` values: scheme, host and path only, never query strings or
-fragments. Bridge tracing (``HybridWebDebugOptions/tracesBridgeMessages``) records method names, never
-parameters or results.
+fragments. Bridge tracing (``HybridWebDebugOptions/tracesBridgeMessages``, off by default) reports each
+completed request with its method name, never parameters or results. Rejected bridge messages are reported
+whether or not tracing is on, because they are security signals.
