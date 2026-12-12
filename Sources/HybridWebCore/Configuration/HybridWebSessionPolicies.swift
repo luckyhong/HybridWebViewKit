@@ -71,6 +71,32 @@ public enum HybridWebMediaCaptureDecision: Sendable, Equatable {
     case deny
     /// Let WebKit ask the user (the system prompt still requires usage descriptions in the app).
     case prompt
+    /// Grant pages of matching origins without WebKit's per-page prompt, and refuse all others.
+    ///
+    /// The origin is WebKit's security origin of the requesting frame. The system camera and microphone
+    /// permission is still asked once per app, which requires `NSCameraUsageDescription` and
+    /// `NSMicrophoneUsageDescription`. List only origins you control, such as your own video-call page.
+    case grant(origins: [HybridWebOriginMatcher])
+
+    /// The answer for a request from `origin`; `nil` (an opaque origin) is never granted.
+    public func permission(for origin: HybridWebOrigin?) -> HybridWebMediaCapturePermission {
+        switch self {
+        case .deny:
+            return .deny
+        case .prompt:
+            return .prompt
+        case .grant(let matchers):
+            guard let origin, matchers.contains(where: { $0.matches(origin) }) else { return .deny }
+            return .grant
+        }
+    }
+}
+
+/// The answer given to one camera or microphone request.
+public enum HybridWebMediaCapturePermission: Sendable, Equatable {
+    case grant
+    case deny
+    case prompt
 }
 
 /// Whether and how pages may download files.

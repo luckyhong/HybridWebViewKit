@@ -120,4 +120,18 @@ final class HybridWebSessionConfigurationTests: XCTestCase {
         XCTAssertEqual(source.virtualHost, host)
         XCTAssertEqual(source.initialURL?.absoluteString, "app-test://fixtures/index.html")
     }
+
+    func testMediaCapturePermissionByOrigin() throws {
+        let app = try XCTUnwrap(HybridWebOrigin(scheme: "https", host: "app.test"))
+        let other = try XCTUnwrap(HybridWebOrigin(scheme: "https", host: "other.test"))
+        XCTAssertEqual(HybridWebMediaCaptureDecision.deny.permission(for: app), .deny)
+        XCTAssertEqual(HybridWebMediaCaptureDecision.prompt.permission(for: app), .prompt)
+        let granted = HybridWebMediaCaptureDecision.grant(origins: [.exact(app)])
+        XCTAssertEqual(granted.permission(for: app), .grant)
+        XCTAssertEqual(granted.permission(for: other), .deny)
+        XCTAssertEqual(granted.permission(for: nil), .deny, "opaque origins are never granted")
+        let subdomains = HybridWebMediaCaptureDecision.grant(origins: [.domainAndSubdomains(host: "app.test", scheme: "https")])
+        XCTAssertEqual(subdomains.permission(for: HybridWebOrigin(scheme: "https", host: "meet.app.test")), .grant)
+        XCTAssertEqual(subdomains.permission(for: HybridWebOrigin(scheme: "http", host: "meet.app.test")), .deny)
+    }
 }
