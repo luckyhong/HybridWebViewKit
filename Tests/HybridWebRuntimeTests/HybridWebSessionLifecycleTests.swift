@@ -71,7 +71,8 @@ final class HybridWebSessionLifecycleTests: RuntimeTestCase {
         let terminated = NSError(domain: WKError.errorDomain, code: WKError.Code.webContentProcessTerminated.rawValue)
         XCTAssertTrue(HybridWebSession.probeIndicatesTermination(terminated))
         XCTAssertFalse(HybridWebSession.probeIndicatesTermination(nil))
-        XCTAssertFalse(HybridWebSession.probeIndicatesTermination(NSError(domain: WKError.errorDomain, code: WKError.Code.javaScriptExceptionOccurred.rawValue)))
+        let exception = NSError(domain: WKError.errorDomain, code: WKError.Code.javaScriptExceptionOccurred.rawValue)
+        XCTAssertFalse(HybridWebSession.probeIndicatesTermination(exception))
         XCTAssertFalse(HybridWebSession.probeIndicatesTermination(URLError(.timedOut)))
     }
 
