@@ -70,4 +70,13 @@ final class HybridWebObservabilityTests: XCTestCase {
         XCTAssertTrue(HybridWebError.httpStatus(429, url: nil).isRetryable)
         XCTAssertFalse(HybridWebError.httpStatus(404, url: nil).isRetryable)
     }
+
+    func testDownloadTooLargeError() {
+        let error = HybridWebError.downloadTooLarge(url: URL(string: "https://example.com/a.zip?token=1"))
+        XCTAssertEqual(error.category, .unsupportedContent)
+        XCTAssertEqual(error.domain, "HybridWebDownload")
+        XCTAssertEqual(error.code, 1)
+        XCTAssertFalse(error.isRetryable)
+        XCTAssertEqual(error.failingURL?.description.contains("token"), false)
+    }
 }

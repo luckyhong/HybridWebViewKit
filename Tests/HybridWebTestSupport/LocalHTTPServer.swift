@@ -23,12 +23,21 @@ public struct LocalHTTPResponse: Sendable {
     public var body: Data
     /// Delay before the response is written, used to simulate slow pages.
     public var delay: TimeInterval
+    /// Whether the `Content-Length` header is left out, so the body ends when the connection closes.
+    public var omitsContentLength: Bool
 
-    public init(status: Int = 200, headers: [String: String] = [:], body: Data = Data(), delay: TimeInterval = 0) {
+    public init(
+        status: Int = 200,
+        headers: [String: String] = [:],
+        body: Data = Data(),
+        delay: TimeInterval = 0,
+        omitsContentLength: Bool = false
+    ) {
         self.status = status
         self.headers = headers
         self.body = body
         self.delay = delay
+        self.omitsContentLength = omitsContentLength
     }
 
     /// An HTML page encoded as UTF-8.
@@ -235,7 +244,9 @@ public final class LocalHTTPServer: @unchecked Sendable {
     private static func serialize(_ response: LocalHTTPResponse) -> Data {
         var head = "HTTP/1.1 \(response.status) \(reason(for: response.status))\r\n"
         var headers = response.headers
-        headers["Content-Length"] = String(response.body.count)
+        if !response.omitsContentLength {
+            headers["Content-Length"] = String(response.body.count)
+        }
         headers["Connection"] = "close"
         for (name, value) in headers.sorted(by: { $0.key < $1.key }) {
             head += "\(name): \(value)\r\n"

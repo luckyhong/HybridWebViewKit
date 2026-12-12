@@ -50,6 +50,21 @@ public struct HybridWebError: Error, Sendable, Equatable, CustomStringConvertibl
         )
     }
 
+    /// A download was stopped because it is larger than ``HybridWebDownloadPolicy/maxBytes``.
+    public static func downloadTooLarge(url: URL?) -> HybridWebError {
+        HybridWebError(
+            category: .unsupportedContent,
+            domain: downloadErrorDomain,
+            code: downloadTooLargeCode,
+            failingURL: HybridWebRedactedURL(url)
+        )
+    }
+
+    /// The domain of download errors raised by the package itself.
+    public static let downloadErrorDomain = "HybridWebDownload"
+    /// The code of ``downloadTooLarge(url:)`` errors.
+    public static let downloadTooLargeCode = 1
+
     /// Whether `error` only means that a navigation was superseded or cancelled on purpose.
     ///
     /// Such errors must not be shown to users: they happen when the user taps another link, when a
