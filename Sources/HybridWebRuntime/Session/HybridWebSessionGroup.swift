@@ -13,10 +13,15 @@ public final class HybridWebSessionGroup {
     public init() {}
 
     /// Creates a session and adds it to the group.
+    ///
+    /// - Parameters:
+    ///   - configuration: What the session loads and how.
+    ///   - plugins: Bridge plugins; only allowed in `HybridWebMode/hybrid(_:)` sessions.
     public func makeSession(
-        configuration: HybridWebSessionConfiguration
+        configuration: HybridWebSessionConfiguration,
+        plugins: [any HybridWebBridgePlugin] = []
     ) throws(HybridWebConfigurationError) -> HybridWebSession {
-        let session = try HybridWebSession(configuration: configuration)
+        let session = try HybridWebSession(configuration: configuration, plugins: plugins)
         add(session)
         return session
     }

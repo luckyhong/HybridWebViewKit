@@ -170,6 +170,42 @@ final class HybridWebSessionLifecycleTests: RuntimeTestCase {
         XCTAssertNil(weakWebView)
     }
 
+    func testSessionGroupPassesPlugins() throws {
+        let group = HybridWebSessionGroup()
+        let app = try XCTUnwrap(HybridWebOrigin(scheme: "https", host: "app.test"))
+        let bridge = HybridWebBridgeConfiguration(accessRules: [HybridWebBridgeAccessRule(origin: .exact(app))])
+        let hybrid = try XCTUnwrap(URL(string: "https://app.test/"))
+        let session = try group.makeSession(configuration: .hybrid(hybrid, bridge: bridge), plugins: [TestBridgePlugin()])
+        defer { session.close() }
+        XCTAssertEqual(group.liveSessions.map(\.id), [session.id])
+        XCTAssertThrowsError(try group.makeSession(configuration: .localDocument(html: "<p>x</p>"), plugins: [TestBridgePlugin()])) { error in
+            XCTAssertEqual(error as? HybridWebConfigurationError, .bridgePluginsRequireHybridMode)
+        }
+    }
+
+    func testInteractionPolicyIsApplied() throws {
+        let plain = try makeSession(.localDocument(html: "<p>x</p>"))
+        var configuration = HybridWebSessionConfiguration.localDocument(html: "<p>x</p>")
+        configuration.interaction = HybridWebInteractionPolicy(
+            allowsFindInteraction: true,
+            allowsElementFullscreen: true,
+            writingTools: .none
+        )
+        let tuned = try makeSession(configuration)
+        if #available(iOS 16, *) {
+            XCTAssertFalse(plain.webView.isFindInteractionEnabled)
+            XCTAssertTrue(tuned.webView.isFindInteractionEnabled)
+        }
+        if #available(iOS 15.4, *) {
+            XCTAssertFalse(plain.webView.configuration.preferences.isElementFullscreenEnabled)
+            XCTAssertTrue(tuned.webView.configuration.preferences.isElementFullscreenEnabled)
+        }
+        if #available(iOS 18, *) {
+            XCTAssertEqual(tuned.webView.configuration.writingToolsBehavior, .none)
+            XCTAssertEqual(plain.webView.configuration.writingToolsBehavior, WKWebViewConfiguration().writingToolsBehavior)
+        }
+    }
+
     func testSessionGroupClosesAllSessions() async throws {
         let group = HybridWebSessionGroup()
         let first = try group.makeSession(configuration: .localDocument(html: "<p>1</p>"))

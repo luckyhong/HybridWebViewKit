@@ -122,6 +122,38 @@ public struct HybridWebDownloadPolicy: Sendable, Equatable {
     public static let disabled = HybridWebDownloadPolicy()
 }
 
+/// Built-in WebKit interactions a page gets. Defaults keep WebKit's own behavior off or unchanged.
+public struct HybridWebInteractionPolicy: Sendable, Equatable {
+    /// Whether the system find panel (Find in Page) is available. Applied on iOS 16 and later.
+    public var allowsFindInteraction: Bool
+    /// Whether pages may show elements full screen through the Fullscreen API. Applied on iOS 15.4 and later.
+    public var allowsElementFullscreen: Bool
+    /// How Apple Intelligence Writing Tools may act on text in the page. Applied on iOS 18 and later.
+    public var writingTools: HybridWebWritingToolsBehavior
+
+    public init(
+        allowsFindInteraction: Bool = false,
+        allowsElementFullscreen: Bool = false,
+        writingTools: HybridWebWritingToolsBehavior = .systemDefault
+    ) {
+        self.allowsFindInteraction = allowsFindInteraction
+        self.allowsElementFullscreen = allowsElementFullscreen
+        self.writingTools = writingTools
+    }
+}
+
+/// Writing Tools behavior for a web view, mirroring `UIWritingToolsBehavior`.
+public enum HybridWebWritingToolsBehavior: Sendable, Equatable {
+    /// WebKit's default.
+    case systemDefault
+    /// Writing Tools are unavailable, for pages whose text must not be rewritten.
+    case none
+    /// Writing Tools show results in a panel instead of editing the page.
+    case limited
+    /// Writing Tools may edit text in place.
+    case complete
+}
+
 /// Developer options. Leave them off in release builds.
 public struct HybridWebDebugOptions: Sendable, Equatable {
     /// Whether Safari Web Inspector can attach. Applied on iOS 16.4 and later; ignored before.
