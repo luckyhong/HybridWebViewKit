@@ -34,13 +34,15 @@ final class HybridWebCapabilitiesIntegrationTests: XCTestCase {
         let bridge = HybridWebBridgeConfiguration(accessRules: [HybridWebBridgeAccessRule(origin: .exact(origin), methods: methods)])
         var configuration = HybridWebSessionConfiguration.hybrid(server.url("/app"), bridge: bridge)
         configuration.navigation.insecureHTTP = .allowedHosts(["127.0.0.1"])
+        let events = RecordingObservabilitySink()
+        configuration.observability = events
         let session = try HybridWebSession(configuration: configuration, plugins: plugins.all)
         self.session = session
         session.load()
         do {
             try await session.waitForFinish()
         } catch {
-            XCTFail("Page did not load; the server received \(server.receivedRequests.count) request(s)")
+            XCTFail("Page did not load; the server received \(server.receivedRequests.count) request(s); events: \(events.events)")
             throw error
         }
         return session
