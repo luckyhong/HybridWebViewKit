@@ -11,6 +11,8 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
     <a id="store" href="itms-apps://apps.apple.com/app/id1">store</a>
     <a id="file" href="/file.txt">file</a>
     <a id="route" href="/route-me">route</a>
+    <a id="big" href="/big.txt">big</a>
+    <a id="unsized" href="/unsized.txt">unsized</a>
     """
 
     override func setUp() async throws {
@@ -19,6 +21,13 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
         server.route("/next", response: .html("<title>Next</title>"))
         server.route("/pay", response: .html("<title>Pay</title>"))
         server.route("/file.txt", response: .attachment(Data("hello".utf8), fileName: "file.txt", mimeType: "text/plain"))
+        // Plain text keeps the size tests fast: `application/octet-stream` still goes through a
+        // QuickLook check on the iOS 27.0 simulator that takes seconds, `nosniff` or not.
+        let twoKiB = Data(repeating: 0x61, count: 2_048)
+        server.route("/big.txt", response: .attachment(twoKiB, fileName: "big.txt", mimeType: "text/plain"))
+        var unsized = LocalHTTPResponse.attachment(twoKiB, fileName: "unsized.txt", mimeType: "text/plain")
+        unsized.omitsContentLength = true
+        server.route("/unsized.txt", response: unsized)
     }
 
     private func loadStart(_ configure: (inout HybridWebSessionConfiguration) -> Void = { _ in }) async throws -> HybridWebSession {
@@ -129,6 +138,30 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
         try await session.waitForState { $0.phase == .finished }
         let path = try await session.evaluateJavaScript("location.pathname")
         XCTAssertEqual(path, "/start")
+    }
+
+    func testDownloadWithLengthOverLimitFails() async throws {
+        try await assertDownloadIsRefusedAsTooLarge(link: "big", fileName: "big.txt")
+    }
+
+    func testDownloadWithoutLengthIsCancelledOverLimit() async throws {
+        try await assertDownloadIsRefusedAsTooLarge(link: "unsized", fileName: "unsized.txt")
+    }
+
+    private func assertDownloadIsRefusedAsTooLarge(link: String, fileName: String) async throws {
+        let handler = FakeDownloadHandler()
+        let session = try await loadStart { $0.downloads = HybridWebDownloadPolicy(isEnabled: true, maxBytes: 1_024) }
+        session.downloadHandler = handler
+        try await click(link, in: session)
+        do {
+            let url = try await handler.finished.value()
+            XCTFail("a download over the limit must not finish: \(url)")
+        } catch let error as HybridWebError {
+            XCTAssertEqual(error.domain, "HybridWebDownload")
+            XCTAssertEqual(error.code, 1)
+        }
+        let leftover = handler.directory.appendingPathComponent(fileName)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: leftover.path), "partial files are removed")
     }
 
     func testBackAndForward() async throws {

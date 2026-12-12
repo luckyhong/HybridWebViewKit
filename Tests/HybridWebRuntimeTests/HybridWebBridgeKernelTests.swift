@@ -139,6 +139,7 @@ final class HybridWebBridgeKernelTests: XCTestCase {
 
     func testMethodsResultsAndErrors() async throws {
         let kernel = try makeKernel()
+        kernel.tracesRequests = true
         try await handshake(kernel)
         let reply3 = try await send(request("test.echo", params: ["a": [1, true]]), to: kernel)["result"]
         XCTAssertEqual(reply3, ["a": [1, true]])
@@ -165,6 +166,30 @@ final class HybridWebBridgeKernelTests: XCTestCase {
             if case .bridgeRequestCompleted("test.fail", _, "test.custom") = event { true } else { false }
         }
         XCTAssertTrue(failure, "completed requests are recorded with their error code")
+    }
+
+    func testCompletedRequestsAreTracedOnlyWhenEnabled() async throws {
+        let kernel = try makeKernel()
+        try await handshake(kernel)
+        try await send(request("test.echo", params: ["x": 1]), to: kernel)
+        XCTAssertFalse(events.contains { event in
+            if case .bridgeRequestCompleted = event { true } else { false }
+        }, "requests are not traced unless the debug option asks for it")
+
+        kernel.tracesRequests = true
+        try await send(request("test.echo", id: "r2", params: ["x": 1]), to: kernel)
+        XCTAssertTrue(events.contains { event in
+            if case .bridgeRequestCompleted("test.echo", _, nil) = event { true } else { false }
+        })
+    }
+
+    func testRejectionsAreReportedWithoutTracing() async throws {
+        let kernel = try makeKernel()
+        XCTAssertFalse(kernel.tracesRequests)
+        try await send(request("test.echo"), to: kernel, from: frame(other))
+        XCTAssertTrue(events.contains { event in
+            if case .bridgeMessageRejected("https://other.test", _, .notAuthorized) = event { true } else { false }
+        }, "rejections are security signals and are always reported")
     }
 
     func testHostAuthorizerRunsAfterAccessRules() async throws {

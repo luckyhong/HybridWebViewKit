@@ -22,6 +22,9 @@ final class HybridWebBridgeKernel {
     var hostAuthorizer: (any HybridWebBridgeAuthorizing)?
     /// Receives diagnostic events.
     var record: @MainActor (HybridWebEvent) -> Void = { _ in }
+    /// Whether completed requests are reported (``HybridWebDebugOptions/tracesBridgeMessages``).
+    /// Rejected messages and availability changes are always reported.
+    var tracesRequests = false
     /// Monotonic seconds, replaceable in tests.
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
 
@@ -212,6 +215,7 @@ final class HybridWebBridgeKernel {
         request.work?.cancel()
         request.timeout?.cancel()
         let errorCode = request.reply.send(HybridWebBridgeResponse(id: key.id, outcome: outcome))
+        guard tracesRequests else { return }
         let duration = now() - request.startedAt
         record(.bridgeRequestCompleted(method: request.method, duration: duration, errorCode: errorCode))
     }

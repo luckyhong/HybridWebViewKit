@@ -1,6 +1,8 @@
 @_spi(HybridWebUnsafe) import HybridWebRuntime
 import HybridWebCore
 import HybridWebTestSupport
+import UIKit
+import WebKit
 import XCTest
 
 final class HybridWebSessionLifecycleTests: RuntimeTestCase {
@@ -53,6 +55,44 @@ final class HybridWebSessionLifecycleTests: RuntimeTestCase {
         try await session.waitForFinish()
         session.contentProcessDidTerminate()
         XCTAssertEqual(session.state.phase, .terminated)
+    }
+
+    func testRecoveryTargetPrefersLastCommittedURL() throws {
+        let page = try XCTUnwrap(URL(string: "https://app.test/page"))
+        let next = try XCTUnwrap(URL(string: "https://app.test/next"))
+        typealias Session = HybridWebSession
+        XCTAssertEqual(Session.recoveryTarget(webViewURL: page, lastCommittedURL: page, isShowingContentSource: true), .contentSource)
+        XCTAssertEqual(Session.recoveryTarget(webViewURL: next, lastCommittedURL: next, isShowingContentSource: false), .reload)
+        XCTAssertEqual(Session.recoveryTarget(webViewURL: nil, lastCommittedURL: next, isShowingContentSource: false), .load(next))
+        XCTAssertEqual(Session.recoveryTarget(webViewURL: nil, lastCommittedURL: nil, isShowingContentSource: false), .contentSource)
+    }
+
+    func testProbeRecognizesOnlyProcessTermination() {
+        let terminated = NSError(domain: WKError.errorDomain, code: WKError.Code.webContentProcessTerminated.rawValue)
+        XCTAssertTrue(HybridWebSession.probeIndicatesTermination(terminated))
+        XCTAssertFalse(HybridWebSession.probeIndicatesTermination(nil))
+        let exception = NSError(domain: WKError.errorDomain, code: WKError.Code.javaScriptExceptionOccurred.rawValue)
+        XCTAssertFalse(HybridWebSession.probeIndicatesTermination(exception))
+        XCTAssertFalse(HybridWebSession.probeIndicatesTermination(URLError(.timedOut)))
+    }
+
+    func testForegroundCheckLeavesHealthyPagesAlone() async throws {
+        server.route("/page", response: .html("<p>page</p>"))
+        let sink = RecordingObservabilitySink()
+        var configuration = browserConfiguration("/page")
+        configuration.observability = sink
+        let session = try makeSession(configuration)
+        session.load()
+        try await session.waitForFinish()
+
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        await session.checkContentAfterForeground()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(requestedPaths(), ["/page"])
+        XCTAssertEqual(session.state.phase, .finished)
+        XCTAssertFalse(sink.events.contains { event in
+            if case .contentProcessTerminated = event { true } else { false }
+        })
     }
 
     func testAlertWithoutPresenterCompletesImmediately() async throws {
@@ -131,6 +171,42 @@ final class HybridWebSessionLifecycleTests: RuntimeTestCase {
         XCTAssertNil(weakWebView)
     }
 
+    func testSessionGroupPassesPlugins() throws {
+        let group = HybridWebSessionGroup()
+        let app = try XCTUnwrap(HybridWebOrigin(scheme: "https", host: "app.test"))
+        let bridge = HybridWebBridgeConfiguration(accessRules: [HybridWebBridgeAccessRule(origin: .exact(app))])
+        let hybrid = try XCTUnwrap(URL(string: "https://app.test/"))
+        let session = try group.makeSession(configuration: .hybrid(hybrid, bridge: bridge), plugins: [TestBridgePlugin()])
+        defer { session.close() }
+        XCTAssertEqual(group.liveSessions.map(\.id), [session.id])
+        XCTAssertThrowsError(try group.makeSession(configuration: .localDocument(html: "<p>x</p>"), plugins: [TestBridgePlugin()])) { error in
+            XCTAssertEqual(error as? HybridWebConfigurationError, .bridgePluginsRequireHybridMode)
+        }
+    }
+
+    func testInteractionPolicyIsApplied() throws {
+        let plain = try makeSession(.localDocument(html: "<p>x</p>"))
+        var configuration = HybridWebSessionConfiguration.localDocument(html: "<p>x</p>")
+        configuration.interaction = HybridWebInteractionPolicy(
+            allowsFindInteraction: true,
+            allowsElementFullscreen: true,
+            writingTools: .none
+        )
+        let tuned = try makeSession(configuration)
+        if #available(iOS 16, *) {
+            XCTAssertFalse(plain.webView.isFindInteractionEnabled)
+            XCTAssertTrue(tuned.webView.isFindInteractionEnabled)
+        }
+        if #available(iOS 15.4, *) {
+            XCTAssertFalse(plain.webView.configuration.preferences.isElementFullscreenEnabled)
+            XCTAssertTrue(tuned.webView.configuration.preferences.isElementFullscreenEnabled)
+        }
+        if #available(iOS 18, *) {
+            XCTAssertEqual(tuned.webView.configuration.writingToolsBehavior, .none)
+            XCTAssertEqual(plain.webView.configuration.writingToolsBehavior, WKWebViewConfiguration().writingToolsBehavior)
+        }
+    }
+
     func testSessionGroupClosesAllSessions() async throws {
         let group = HybridWebSessionGroup()
         let first = try group.makeSession(configuration: .localDocument(html: "<p>1</p>"))
@@ -150,7 +226,5 @@ final class HybridWebSessionLifecycleTests: RuntimeTestCase {
         )))
     }
 }
-
-import WebKit
 
 private typealias WKWebViewReference = WKWebView

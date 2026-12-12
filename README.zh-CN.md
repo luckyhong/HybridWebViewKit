@@ -181,6 +181,8 @@ TypeScript 类型声明见 [`JavaScript/types/hybridweb.d.ts`](JavaScript/types/
 
 访问规则决定「哪些页面」可以调用「哪些方法」；「仅登录用户可用」这类业务规则，通过 `HybridWebBridgeAuthorizing` 接入。
 
+JS 桥面向宿主自己的第一方页面。自 2025 年 11 月起，App 审核指南 4.7.2 规定：未经 Apple 事先许可，App 不得向第三方小程序或 HTML5 游戏扩展或暴露原生平台 API。第三方内容请用没有桥的浏览器模式展示。
+
 ## 内置插件
 
 ```swift

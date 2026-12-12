@@ -66,6 +66,9 @@ public final class HybridWebSession {
     var committedMainFrameMethod = "GET"
     var loadStartedAt: Date?
     var automaticReloadDates: [Date] = []
+    /// The URL of the most recently committed main-frame document, kept to recover a page the web view forgot.
+    var lastCommittedURL: URL?
+    private var foregroundObservation: AnyCancellable?
     private var contentLoadTask: Task<Void, Never>?
     /// How many times the remote content source was requested; the first request is the initial load.
     private var remoteContentLoadCount = 0
@@ -145,6 +148,21 @@ public final class HybridWebSession {
         for plugin in bridgePlugins {
             plugin.didAttach(to: self)
         }
+        if configuration.recovery.checksContentOnForeground {
+            foregroundObservation = NotificationCenter.default
+                .publisher(for: UIApplication.didBecomeActiveNotification)
+                .sink { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.scheduleForegroundCheck()
+                    }
+                }
+        }
+    }
+
+    private func scheduleForegroundCheck() {
+        Task { [weak self] in
+            await self?.checkContentAfterForeground()
+        }
     }
 
     // MARK: - User intents
@@ -217,6 +235,7 @@ public final class HybridWebSession {
         webView.stopLoading()
         observer?.invalidate()
         observer = nil
+        foregroundObservation = nil
         uiCoordinator.completePendingDialogs()
         downloadCoordinator.cancelAll()
         bridgeKernel?.close()

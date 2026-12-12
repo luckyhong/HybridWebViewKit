@@ -20,6 +20,7 @@ enum HybridWebWebViewFactory {
             webConfiguration.applicationNameForUserAgent = base.isEmpty ? name : "\(base) \(name)"
         }
         applyMedia(configuration.media, to: webConfiguration)
+        applyInteraction(configuration.interaction, to: webConfiguration)
         // Content JavaScript is decided per navigation (local documents may disable it).
         webConfiguration.defaultWebpagePreferences.allowsContentJavaScript = true
         webConfiguration.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -39,7 +40,27 @@ enum HybridWebWebViewFactory {
         if #available(iOS 16.4, *) {
             webView.isInspectable = configuration.debug.isInspectable
         }
+        if #available(iOS 16, *) {
+            webView.isFindInteractionEnabled = configuration.interaction.allowsFindInteraction
+        }
         return webView
+    }
+
+    private static func applyInteraction(
+        _ interaction: HybridWebInteractionPolicy,
+        to configuration: WKWebViewConfiguration
+    ) {
+        if #available(iOS 15.4, *) {
+            configuration.preferences.isElementFullscreenEnabled = interaction.allowsElementFullscreen
+        }
+        if #available(iOS 18, *) {
+            switch interaction.writingTools {
+            case .systemDefault: break
+            case .none: configuration.writingToolsBehavior = .none
+            case .limited: configuration.writingToolsBehavior = .limited
+            case .complete: configuration.writingToolsBehavior = .complete
+            }
+        }
     }
 
     private static func dataStore(for policy: HybridWebDataStorePolicy) -> WKWebsiteDataStore {

@@ -49,6 +49,9 @@ The package provides mechanisms. These decisions stay with the host app:
 
 - **Trust as little as possible.** Use exact origins in access rules. Choose subdomain matching only for
   domains you fully control, and grant namespaces or single methods instead of `.all`.
+- **Keep the bridge first-party.** Grant bridge access only to pages you or your organization publish.
+  App Review Guideline 4.7.2 requires Apple's prior permission before native APIs are exposed to
+  third-party mini apps or HTML5 games. Third-party content belongs in browser mode.
 - **Authorize business actions.** Access rules say which pages may use the bridge. Use
   `HybridWebBridgeAuthorizing` for rules such as "signed-in users only", and validate every parameter in
   your plugins.
@@ -61,6 +64,8 @@ The package provides mechanisms. These decisions stay with the host app:
 - **Sign out completely.** Call `HybridWebSessionGroup.invalidateAll(removing:)` on sign-out.
 - **Debug builds only.** Turn on `HybridWebDebugOptions.isInspectable` and bridge tracing only in debug
   builds.
+- **Grant camera and microphone narrowly.** `HybridWebMediaCaptureDecision.grant(origins:)` skips
+  WebKit's per-page prompt, so list only origins you control. Use `.prompt` for anything else.
 - **Allow HTTP narrowly.** Prefer `HybridWebInsecureHTTPPolicy.allowedHosts(_:)` to allowing every host.
 - **Declare permissions.** Plugins in `HybridWebDeviceCapabilities` need Info.plist usage descriptions.
   Without them the plugins answer `missing_usage_description` instead of asking.

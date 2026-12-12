@@ -113,10 +113,19 @@ final class HybridWebUIDelegateCoordinator: NSObject, WKUIDelegate {
         type: WKMediaCaptureType,
         decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
     ) {
-        switch session?.configuration.media.captureRequests {
+        guard let decision = session?.configuration.media.captureRequests else {
+            decisionHandler(.deny)
+            return
+        }
+        // WebKit's origins decide, never anything the page says about itself. A grant needs both the
+        // requesting origin and the calling frame to match.
+        switch decision.permission(for: HybridWebOrigin(frame.securityOrigin)) {
+        case .grant:
+            let requesterIsGranted = decision.permission(for: HybridWebOrigin(origin)) == .grant
+            decisionHandler(requesterIsGranted ? .grant : .deny)
         case .prompt:
             decisionHandler(.prompt)
-        case .deny, nil:
+        case .deny:
             decisionHandler(.deny)
         }
     }

@@ -5,6 +5,34 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+### Added
+- `HybridWebNavigationConfiguration.httpErrors` (`HybridWebHTTPErrorPolicy`): with `.failsOnErrorStatus`,
+  a main-frame response with status 400 or above fails the session with
+  `HybridWebErrorCategory.httpStatus` so the container shows its failure view. The default,
+  `.showsServerPage`, keeps the previous behavior.
+- `HybridWebRecoveryPolicy.checksContentOnForeground` (on by default): when the app becomes active, a
+  page that lost its document or whose web content process no longer answers is recovered like a
+  reported process termination.
+- `HybridWebMediaCaptureDecision.grant(origins:)` grants camera and microphone requests from matching
+  origins without WebKit's per-page prompt and refuses all others; `permission(for:)` exposes the decision.
+- `HybridWebSessionConfiguration.interaction` (`HybridWebInteractionPolicy`): Find in Page (iOS 16+),
+  element full screen (iOS 15.4+) and Writing Tools behavior (iOS 18+). Defaults keep WebKit's behavior.
+- `HybridWebSessionGroup.makeSession(configuration:plugins:)` accepts bridge plugins.
+- `HybridWebError.downloadTooLarge(url:)`.
+- Documentation: the bridge is for first-party pages (App Review Guideline 4.7.2).
+
+### Changed
+- `HybridWebDebugOptions.tracesBridgeMessages` now controls `bridgeRequestCompleted` events, which were
+  previously reported whatever the option said. Hosts that rely on these events must turn the option on.
+  Rejected bridge messages are still always reported.
+- After a web content process terminates, a session whose web view lost its URL reloads the last
+  committed page instead of its content source.
+- `HybridWebMediaCaptureDecision` has a new case; exhaustive `switch` statements over it need updating.
+
+### Fixed
+- `HybridWebDownloadPolicy.maxBytes` is enforced when the server sends no `Content-Length` and while bytes
+  arrive. Oversized downloads fail with `HybridWebError.downloadTooLarge(url:)` and their partial file is removed.
+
 ## [0.1.0] - 2026-12-11
 
 First public release.

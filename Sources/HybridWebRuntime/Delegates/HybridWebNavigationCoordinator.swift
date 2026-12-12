@@ -58,6 +58,12 @@ final class HybridWebNavigationCoordinator: NSObject, WKNavigationDelegate {
         let httpResponse = navigationResponse.response as? HTTPURLResponse
         if navigationResponse.isForMainFrame {
             session.mainFrameDidReceive(httpStatusCode: httpResponse?.statusCode)
+            if let httpResponse, session.configuration.navigation.httpErrors.fails(statusCode: httpResponse.statusCode) {
+                // The cancelled response is then reported as an interrupted load, which keeps the failure.
+                decisionHandler(.cancel)
+                session.fail(with: .httpStatus(httpResponse.statusCode, url: httpResponse.url))
+                return
+            }
         }
         let isAttachment = httpResponse?.value(forHTTPHeaderField: "Content-Disposition")?
             .trimmingCharacters(in: .whitespaces)

@@ -1,12 +1,23 @@
+import Foundation
 import HybridWebCore
 import WebKit
 
 /// Drives `WKDownload`s for a session and hands finished files to its download handler.
+///
+/// ``HybridWebDownloadPolicy/maxBytes`` is enforced three times: against the announced
+/// `Content-Length`, while bytes arrive, and on the finished file. A download over the limit is
+/// reported once as ``HybridWebError/downloadTooLarge(url:)``, after its partial file is removed.
 @MainActor
 final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
     weak var session: HybridWebSession?
     private var active: [ObjectIdentifier: WKDownload] = [:]
     private var destinations: [ObjectIdentifier: URL] = [:]
+    private var progressObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
+    /// Downloads already reported as too large; their late WebKit callbacks only clean up.
+    private var oversized: Set<ObjectIdentifier> = []
+    /// Downloads cancelled for exceeding the limit while bytes arrived; reported from their final callback,
+    /// after the partial file is removed.
+    private var cancelledForSize: Set<ObjectIdentifier> = []
 
     func adopt(_ download: WKDownload) {
         guard let session, session.canDownload else {
@@ -22,6 +33,9 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
         let downloads = active.values
         active.removeAll()
         destinations.removeAll()
+        progressObservations.removeAll()
+        oversized.removeAll()
+        cancelledForSize.removeAll()
         downloads.forEach { $0.cancel(nil) }
     }
 
@@ -35,8 +49,9 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
             completionHandler(nil)
             return
         }
-        if let maxBytes = session.configuration.downloads.maxBytes,
-           response.expectedContentLength > maxBytes {
+        let maxBytes = session.configuration.downloads.maxBytes
+        if let maxBytes, response.expectedContentLength > maxBytes {
+            stopAsTooLarge(download)
             completionHandler(nil)
             return
         }
@@ -51,15 +66,39 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
                 response: response,
                 session: session
             )
-            self?.destinations[key] = destination
+            if let self, let destination {
+                self.destinations[key] = destination
+                if let maxBytes {
+                    self.observeProgress(of: download, maxBytes: maxBytes)
+                }
+            }
             completionHandler(destination)
         }
     }
 
     func downloadDidFinish(_ download: WKDownload) {
         let key = ObjectIdentifier(download)
+        progressObservations[key] = nil
         let destination = destinations.removeValue(forKey: key)
-        guard active.removeValue(forKey: key) != nil, let session else { return }
+        if oversized.remove(key) != nil {
+            if let destination {
+                Self.removeFile(destination)
+            }
+            return
+        }
+        guard active[key] != nil, let session else { return }
+        let isOverLimit = session.configuration.downloads.maxBytes.map { maxBytes in
+            destination.flatMap(Self.fileSize(at:)).map { $0 > maxBytes } ?? false
+        } ?? false
+        // Bytes may arrive faster than progress is reported, so the finished file is checked as well.
+        if cancelledForSize.remove(key) != nil || isOverLimit {
+            if let destination {
+                Self.removeFile(destination)
+            }
+            reportTooLarge(download)
+            return
+        }
+        active[key] = nil
         session.record(.download(url: HybridWebRedactedURL(download.originalRequest?.url), phase: .finished))
         if let destination {
             session.downloadHandler?.downloadDidFinish(at: destination, session: session)
@@ -68,11 +107,71 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
 
     func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
         let key = ObjectIdentifier(download)
-        destinations.removeValue(forKey: key)
+        progressObservations[key] = nil
+        let destination = destinations.removeValue(forKey: key)
+        if oversized.remove(key) != nil {
+            if let destination {
+                Self.removeFile(destination)
+            }
+            return
+        }
+        if cancelledForSize.remove(key) != nil {
+            if let destination {
+                Self.removeFile(destination)
+            }
+            reportTooLarge(download)
+            return
+        }
         guard active.removeValue(forKey: key) != nil, let session else { return }
         let failure = HybridWebError(error)
         let phase: HybridWebDownloadPhase = failure.category == .cancelled ? .cancelled : .failed
         session.record(.download(url: HybridWebRedactedURL(download.originalRequest?.url), phase: phase))
         session.downloadHandler?.downloadDidFail(failure, session: session)
+    }
+
+    // MARK: - Size limit
+
+    private func observeProgress(of download: WKDownload, maxBytes: Int64) {
+        let key = ObjectIdentifier(download)
+        progressObservations[key] = download.progress.observe(\.completedUnitCount) { [weak self] progress, _ in
+            let received = progress.completedUnitCount
+            guard received > maxBytes else { return }
+            let coordinator = self
+            Task { @MainActor in
+                coordinator?.downloadExceededLimit(key)
+            }
+        }
+    }
+
+    /// Cancels a download that grew past the limit; its final callback removes the file and reports it.
+    private func downloadExceededLimit(_ key: ObjectIdentifier) {
+        guard let download = active[key], !cancelledForSize.contains(key) else { return }
+        progressObservations[key] = nil
+        cancelledForSize.insert(key)
+        download.cancel(nil)
+    }
+
+    /// Refuses a download whose announced length is over the limit, before any file exists.
+    private func stopAsTooLarge(_ download: WKDownload) {
+        oversized.insert(ObjectIdentifier(download))
+        reportTooLarge(download)
+    }
+
+    /// Reports `download` as too large. Called once per download, after its file is gone.
+    private func reportTooLarge(_ download: WKDownload) {
+        let key = ObjectIdentifier(download)
+        progressObservations[key] = nil
+        guard active.removeValue(forKey: key) != nil, let session else { return }
+        let url = download.originalRequest?.url
+        session.record(.download(url: HybridWebRedactedURL(url), phase: .failed))
+        session.downloadHandler?.downloadDidFail(.downloadTooLarge(url: url), session: session)
+    }
+
+    private static func fileSize(at url: URL) -> Int64? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
+    }
+
+    private static func removeFile(_ url: URL) {
+        try? FileManager.default.removeItem(at: url)
     }
 }

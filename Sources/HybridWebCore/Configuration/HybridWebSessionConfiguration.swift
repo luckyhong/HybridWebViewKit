@@ -19,6 +19,8 @@ public struct HybridWebSessionConfiguration: Sendable {
     public var recovery: HybridWebRecoveryPolicy
     public var media: HybridWebMediaPolicy
     public var downloads: HybridWebDownloadPolicy
+    /// Find in Page, element full screen and Writing Tools.
+    public var interaction: HybridWebInteractionPolicy
     public var debug: HybridWebDebugOptions
     /// Receives diagnostic events. URLs in events are always redacted.
     public var observability: (any HybridWebObservabilitySink)?
@@ -36,6 +38,7 @@ public struct HybridWebSessionConfiguration: Sendable {
         recovery: HybridWebRecoveryPolicy = HybridWebRecoveryPolicy(),
         media: HybridWebMediaPolicy = HybridWebMediaPolicy(),
         downloads: HybridWebDownloadPolicy = .disabled,
+        interaction: HybridWebInteractionPolicy = HybridWebInteractionPolicy(),
         debug: HybridWebDebugOptions = HybridWebDebugOptions(),
         observability: (any HybridWebObservabilitySink)? = nil
     ) {
@@ -51,6 +54,7 @@ public struct HybridWebSessionConfiguration: Sendable {
         self.recovery = recovery
         self.media = media
         self.downloads = downloads
+        self.interaction = interaction
         self.debug = debug
         self.observability = observability
     }

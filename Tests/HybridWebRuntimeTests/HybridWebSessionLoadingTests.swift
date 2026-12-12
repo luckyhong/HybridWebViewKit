@@ -41,6 +41,39 @@ final class HybridWebSessionLoadingTests: RuntimeTestCase {
         XCTAssertEqual(state.httpStatusCode, 404)
     }
 
+    func testErrorStatusFailsWhenPolicyAsks() async throws {
+        server.route("/missing", response: .html("<p>not here</p>", status: 404))
+        var configuration = browserConfiguration("/missing")
+        configuration.navigation.httpErrors = .failsOnErrorStatus
+        let session = try makeSession(configuration)
+        session.load()
+        let state = try await session.waitForFinish()
+        guard case .failed(let error) = state.phase else {
+            return XCTFail("Expected failure, got \(state.phase)")
+        }
+        XCTAssertEqual(error.category, .httpStatus(404))
+        XCTAssertEqual(error.failingURL?.description.hasSuffix("/missing"), true)
+        // WebKit reports the cancelled response afterwards; it must not hide the failure.
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(session.state.phase, .failed(error))
+        XCTAssertEqual(session.state.httpStatusCode, 404)
+    }
+
+    func testErrorStatusOfALinkFailsWhenPolicyAsks() async throws {
+        server.route("/start", response: .html("<a id=\"broken\" href=\"/broken\">broken</a>"))
+        server.route("/broken", response: .html("<p>oops</p>", status: 500))
+        var configuration = browserConfiguration("/start")
+        configuration.navigation.httpErrors = .failsOnErrorStatus
+        let session = try makeSession(configuration)
+        session.load()
+        try await session.waitForFinish()
+        try await click("broken", in: session)
+        let state = try await session.waitForState {
+            if case .failed = $0.phase { true } else { false }
+        }
+        XCTAssertEqual(state.phase, .failed(.httpStatus(500, url: server.url("/broken"))))
+    }
+
     func testUnreachableHostFails() async throws {
         let closed = LocalHTTPServer()
         try await closed.start()
