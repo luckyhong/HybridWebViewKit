@@ -55,6 +55,13 @@ public struct LocalHTTPResponse: Sendable {
     /// full-suite runs, and the response reaches `decidePolicyFor navigationResponse` only
     /// afterwards; iOS 18 and 26 simulators take milliseconds. The step is WebKit's own and runs
     /// before any delegate, so the tests skip it instead of waiting for it.
+    ///
+    /// `nosniff` only skips that MIME adjustment. For a type WebKit cannot display itself, such as
+    /// `application/octet-stream`, WebKit also asks QuickLook whether it can preview the response
+    /// (`WebCore::PreviewConverter::supportsMIMEType`) in the network process and, after the
+    /// `.download` decision, in the app process. That check ignores `nosniff`, so on the iOS 27.0
+    /// simulator such an attachment still takes 8–11 seconds to finish. Tests that must not wait for
+    /// it should use a displayable type such as `text/plain`.
     public static func attachment(_ data: Data, fileName: String, mimeType: String) -> LocalHTTPResponse {
         LocalHTTPResponse(
             headers: [
