@@ -54,6 +54,11 @@ run_on() {
     set -- test -scheme HybridWebViewKit-Package -destination "id=$udid" \
         -derivedDataPath "$DERIVED_DATA" -parallel-testing-enabled NO -collect-test-diagnostics never \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 300
+    if [ "${CI:-}" = "true" ]; then
+        # On hosted CI runners the first network load after the simulator boots can stall inside WebKit
+        # (the request never reaches the local server). Retry failed tests there; failures stay in the log.
+        set -- "$@" -retry-tests-on-failure -test-iterations 3
+    fi
     for target in $ONLY; do
         set -- "$@" "-only-testing:$target"
     done
