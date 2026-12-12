@@ -19,6 +19,8 @@ public struct HybridWebNavigationConfiguration: Sendable {
     public var newWindowBehavior: HybridWebNewWindowBehavior
     /// What a hybrid session does when its main frame navigates to an untrusted origin.
     public var untrustedNavigationInHybridMode: HybridWebUntrustedNavigationBehavior
+    /// How main-frame responses with an HTTP error status (400 and above) are treated.
+    public var httpErrors: HybridWebHTTPErrorPolicy
 
     public init(
         hostPolicies: [any HybridWebNavigationPolicy] = [],
@@ -27,7 +29,8 @@ public struct HybridWebNavigationConfiguration: Sendable {
         allowedExternalSchemes: Set<String> = [],
         insecureHTTP: HybridWebInsecureHTTPPolicy = .blocked,
         newWindowBehavior: HybridWebNewWindowBehavior = .loadInCurrentView,
-        untrustedNavigationInHybridMode: HybridWebUntrustedNavigationBehavior = .allowWithoutBridge
+        untrustedNavigationInHybridMode: HybridWebUntrustedNavigationBehavior = .allowWithoutBridge,
+        httpErrors: HybridWebHTTPErrorPolicy = .showsServerPage
     ) {
         self.hostPolicies = hostPolicies
         self.asyncHostPolicy = asyncHostPolicy
@@ -36,6 +39,23 @@ public struct HybridWebNavigationConfiguration: Sendable {
         self.insecureHTTP = insecureHTTP
         self.newWindowBehavior = newWindowBehavior
         self.untrustedNavigationInHybridMode = untrustedNavigationInHybridMode
+        self.httpErrors = httpErrors
+    }
+}
+
+/// Handling of main-frame responses with an HTTP error status (400 and above).
+public enum HybridWebHTTPErrorPolicy: Sendable, Equatable {
+    /// Show the page the server sent, as a browser does. The status is still available in
+    /// ``HybridWebState/httpStatusCode``.
+    case showsServerPage
+    /// Discard the response and fail with ``HybridWebErrorCategory/httpStatus(_:)``, so the container
+    /// shows its failure view. The previous page, if any, stays in the web view.
+    case failsOnErrorStatus
+
+    /// Whether a main-frame response with `statusCode` fails the navigation.
+    public func fails(statusCode: Int?) -> Bool {
+        guard case .failsOnErrorStatus = self, let statusCode else { return false }
+        return statusCode >= 400
     }
 }
 
