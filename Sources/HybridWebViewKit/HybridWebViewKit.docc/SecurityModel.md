@@ -69,6 +69,13 @@ a new document, when the web content process terminates, and when the session cl
 old document are dropped. Errors other than ``HybridWebBridgeError`` reach the page as `internal_error`,
 without their description.
 
+### First-party scope
+
+The bridge is designed for pages the host app's own team publishes. App Review Guideline 4.7.2 (November
+2025) does not allow apps to extend or expose native platform APIs to third-party mini apps or HTML5
+games without Apple's prior permission. Keep access rules limited to first-party origins and show
+third-party content in ``HybridWebMode/browser``, which never injects the SDK.
+
 ### Events
 
 ``HybridWebSession/emit(_:)`` delivers only events that a plugin declared. They go only to a main frame

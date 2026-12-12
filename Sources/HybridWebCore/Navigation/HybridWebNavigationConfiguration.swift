@@ -46,7 +46,7 @@ public struct HybridWebNavigationConfiguration: Sendable {
 /// Handling of main-frame responses with an HTTP error status (400 and above).
 public enum HybridWebHTTPErrorPolicy: Sendable, Equatable {
     /// Show the page the server sent, as a browser does. The status is still available in
-    /// ``HybridWebState/httpStatusCode``.
+    /// `HybridWebState.httpStatusCode`.
     case showsServerPage
     /// Discard the response and fail with ``HybridWebErrorCategory/httpStatus(_:)``, so the container
     /// shows its failure view. The previous page, if any, stays in the web view.

@@ -210,6 +210,10 @@ Failed calls reject with a `HybridWebError` whose `code` is stable (`not_authori
 Access rules decide *which pages* may call *which methods*. For business rules such as "signed-in users
 only", add a `HybridWebBridgeAuthorizing` object.
 
+The bridge is meant for your own, first-party pages. Since November 2025, App Review Guideline 4.7.2
+does not let apps extend or expose native platform APIs to third-party mini apps or HTML5 games without
+Apple's prior permission. Show third-party content in browser mode, which has no bridge.
+
 ## Built-in plugins
 
 ```swift
