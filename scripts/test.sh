@@ -7,6 +7,8 @@
 #   scripts/test.sh --os 18.3             a specific iOS version (prefix match: 18, 18.3, 26.0)
 #   scripts/test.sh --only HybridWebCoreTests[/Class[/method]]   (repeatable)
 #   scripts/test.sh --all-os              once on every installed iOS version
+#
+# Set TEST_RUNNER_HYBRIDWEB_TEST_TIMEOUT_SCALE=<n> to multiply the tests' wait timeouts on slow machines.
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 PACKAGE_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd -P)
@@ -20,7 +22,7 @@ while [ $# -gt 0 ]; do
         --os) OS_FILTER="$2"; shift 2 ;;
         --only) ONLY="$ONLY $2"; shift 2 ;;
         --all-os) ALL_OS=1; shift ;;
-        -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
         *) echo "error: unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -47,6 +49,8 @@ for version, udid, name in sorted(picked):
 run_on() {
     udid="$1"; version="$2"; shift 2; name="$*"
     echo "==> iOS $version · $name"
+    # Boot first and wait until the simulator is ready, so the first web view does not race the boot.
+    xcrun simctl bootstatus "$udid" -b >/dev/null
     set -- test -scheme HybridWebViewKit-Package -destination "id=$udid" \
         -derivedDataPath "$DERIVED_DATA" -parallel-testing-enabled NO -collect-test-diagnostics never \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 300

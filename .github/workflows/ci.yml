@@ -53,6 +53,9 @@ jobs:
           xcrun simctl list runtimes | grep iOS
       - name: Test
         run: scripts/test.sh
+        env:
+          # Hosted runners start WebKit's processes far more slowly than a developer Mac.
+          TEST_RUNNER_HYBRIDWEB_TEST_TIMEOUT_SCALE: "4"
 
   example:
     name: Example app & documentation
