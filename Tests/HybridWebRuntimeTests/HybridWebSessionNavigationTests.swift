@@ -152,8 +152,7 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
         session.downloadHandler = handler
         try await click(link, in: session)
         do {
-            // See `testAttachmentDownloadsToHandler` for the iOS 27 simulator delay.
-            let url = try await handler.finished.value(timeout: 40)
+            let url = try await handler.finished.value()
             XCTFail("a download over the limit must not finish: \(url)")
         } catch let error as HybridWebError {
             XCTAssertEqual(error.domain, "HybridWebDownload")
