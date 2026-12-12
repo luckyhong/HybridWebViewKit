@@ -46,11 +46,21 @@ public struct LocalHTTPResponse: Sendable {
     }
 
     /// A downloadable attachment.
+    ///
+    /// The response carries `X-Content-Type-Options: nosniff`. Without it, WebKit's network process
+    /// asks QuickLook for a better MIME type of a main-frame response
+    /// (`WebCore::adjustMIMETypeIfNecessary`), and the first such call in a process soft-links
+    /// QuickLook. On the iOS 27.0 simulator that `dlopen` keeps the network process's main thread
+    /// busy in dyld for 2–10 seconds when measured alone and for more than 40 seconds in some
+    /// full-suite runs, and the response reaches `decidePolicyFor navigationResponse` only
+    /// afterwards; iOS 18 and 26 simulators take milliseconds. The step is WebKit's own and runs
+    /// before any delegate, so the tests skip it instead of waiting for it.
     public static func attachment(_ data: Data, fileName: String, mimeType: String) -> LocalHTTPResponse {
         LocalHTTPResponse(
             headers: [
                 "Content-Type": mimeType,
                 "Content-Disposition": "attachment; filename=\"\(fileName)\"",
+                "X-Content-Type-Options": "nosniff",
             ],
             body: data
         )

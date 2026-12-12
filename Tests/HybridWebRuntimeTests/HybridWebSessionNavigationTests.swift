@@ -111,8 +111,7 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
     func testAttachmentIsCancelledWhenDownloadsAreDisabled() async throws {
         let session = try await loadStart()
         try await click("file", in: session)
-        // See `testAttachmentDownloadsToHandler` for the iOS 27 simulator delay.
-        try await session.waitForState(timeout: 40) { $0.phase == .finished && $0.url?.path == "/start" }
+        try await session.waitForState { $0.phase == .finished && $0.url?.path == "/start" }
         let path = try await session.evaluateJavaScript("location.pathname")
         XCTAssertEqual(path, "/start")
     }
@@ -122,10 +121,9 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
         let session = try await loadStart { $0.downloads = HybridWebDownloadPolicy(isEnabled: true) }
         session.downloadHandler = handler
         try await click("file", in: session)
-        // On the iOS 27 simulator WebKit hands attachment responses to the delegate only after about
-        // 15 seconds, independently of body size, MIME type and fraud warnings; iOS 18 and 26 take
-        // well under a second. Allow for it here; real devices are checked in manual QA.
-        let fileURL = try await handler.finished.value(timeout: 40)
+        // `.attachment` responses are `nosniff`; see `LocalHTTPResponse.attachment` for the iOS 27
+        // simulator stall they would otherwise hit before the delegate is called.
+        let fileURL = try await handler.finished.value()
         XCTAssertEqual(fileURL.lastPathComponent, "file.txt")
         XCTAssertEqual(try String(contentsOf: fileURL, encoding: .utf8), "hello")
         try await session.waitForState { $0.phase == .finished }
