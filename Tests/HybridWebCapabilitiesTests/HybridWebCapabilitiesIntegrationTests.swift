@@ -37,7 +37,12 @@ final class HybridWebCapabilitiesIntegrationTests: XCTestCase {
         let session = try HybridWebSession(configuration: configuration, plugins: plugins.all)
         self.session = session
         session.load()
-        try await session.waitForFinish()
+        do {
+            try await session.waitForFinish()
+        } catch {
+            XCTFail("Page did not load; the server received \(server.receivedRequests.count) request(s)")
+            throw error
+        }
         return session
     }
 

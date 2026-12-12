@@ -56,6 +56,13 @@ jobs:
         env:
           # Hosted runners start WebKit's processes far more slowly than a developer Mac.
           TEST_RUNNER_HYBRIDWEB_TEST_TIMEOUT_SCALE: "4"
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: .build/test-logs/
+          retention-days: 7
 
   example:
     name: Example app & documentation

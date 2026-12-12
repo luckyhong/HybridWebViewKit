@@ -57,7 +57,8 @@ run_on() {
     for target in $ONLY; do
         set -- "$@" "-only-testing:$target"
     done
-    log=$(mktemp -t hybridweb-test)
+    mkdir -p "$PACKAGE_DIR/.build/test-logs"
+    log="$PACKAGE_DIR/.build/test-logs/ios-$version.log"
     if (cd "$PACKAGE_DIR" && xcodebuild "$@") >"$log" 2>&1; then status=0; else status=$?; fi
     grep -E "error:|Test Case '.*' failed|\*\* TEST" "$log" || true
     passed=$(grep -cE "Test Case '.*' passed" "$log" || true)
@@ -67,7 +68,6 @@ run_on() {
         echo "error: tests failed on iOS $version; full log: $log" >&2
         return 1
     fi
-    rm -f "$log"
 }
 
 SIMULATORS=$(list_simulators)

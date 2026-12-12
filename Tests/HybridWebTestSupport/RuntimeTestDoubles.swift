@@ -104,15 +104,21 @@ extension HybridWebSession {
         _ predicate: @escaping @MainActor (HybridWebState) -> Bool
     ) async throws -> HybridWebState {
         let signal = TestSignal<HybridWebState>()
+        var lastState = state
         let subscription = statePublisher.sink { state in
             MainActor.assumeIsolated {
+                lastState = state
                 if predicate(state) {
                     signal.send(state)
                 }
             }
         }
         defer { subscription.cancel() }
-        return try await signal.value(timeout: timeout)
+        do {
+            return try await signal.value(timeout: timeout)
+        } catch let error as TestSignalTimeout {
+            throw StateWaitTimeout(timeout: error, lastState: lastState, isLoading: webView.isLoading)
+        }
     }
 
     /// Waits for the main frame to finish loading.
@@ -124,5 +130,19 @@ extension HybridWebSession {
             default: false
             }
         }
+    }
+}
+
+/// Thrown by ``HybridWebSession/waitForState(timeout:_:)``; describes the last state seen, to tell a slow
+/// load from one that is stuck.
+public struct StateWaitTimeout: Error, CustomStringConvertible {
+    public let timeout: TestSignalTimeout
+    public let lastState: HybridWebState
+    public let isLoading: Bool
+
+    public var description: String {
+        "\(timeout); last state: phase=\(lastState.phase) url=\(lastState.url?.absoluteString ?? "nil") "
+            + "progress=\(lastState.progress) httpStatus=\(lastState.httpStatusCode.map(String.init) ?? "nil") "
+            + "webView.isLoading=\(isLoading)"
     }
 }
