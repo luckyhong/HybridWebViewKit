@@ -19,15 +19,23 @@ public struct HybridWebRecoveryPolicy: Sendable, Equatable {
     public var maxAutomaticReloads: Int
     /// Seconds over which automatic reloads are counted.
     public var automaticReloadWindow: TimeInterval
+    /// Whether the session checks its page each time the app becomes active.
+    ///
+    /// WebKit does not always report a web content process that the system ended while the app was in
+    /// the background, which leaves a blank page. With this on, a page that lost its document, or whose
+    /// content process no longer answers, is treated as terminated and recovered under the rules above.
+    public var checksContentOnForeground: Bool
 
     public init(
         reloadsAutomatically: Bool = true,
         maxAutomaticReloads: Int = 2,
-        automaticReloadWindow: TimeInterval = 60
+        automaticReloadWindow: TimeInterval = 60,
+        checksContentOnForeground: Bool = true
     ) {
         self.reloadsAutomatically = reloadsAutomatically
         self.maxAutomaticReloads = maxAutomaticReloads
         self.automaticReloadWindow = automaticReloadWindow
+        self.checksContentOnForeground = checksContentOnForeground
     }
 }
 

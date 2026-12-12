@@ -132,6 +132,7 @@ extension HybridWebSession {
     func mainFrameNavigationDidCommit(_ navigation: WKNavigation?) {
         isShowingContentSource = navigation != nil && navigation === contentSourceNavigation
         committedMainFrameMethod = pendingMainFrameMethod
+        lastCommittedURL = webView.url
         bridgeTitleOverride = nil
         bridgeDocumentDidChange()
         guard !isContentUnloaded else { return }
@@ -195,11 +196,7 @@ extension HybridWebSession {
             return
         }
         automaticReloadDates.append(now)
-        if webView.url == nil || isShowingContentSource {
-            loadContentSource()
-        } else {
-            webView.reload()
-        }
+        reloadAfterTermination()
     }
 
     func adopt(_ download: WKDownload) {
