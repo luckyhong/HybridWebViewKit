@@ -89,6 +89,22 @@ scripts (height measurement, appearance adapters) run in a separate `WKContentWo
 neither see nor replace them. The package never overrides `navigator.userAgent` with script; user agent
 changes go through WebKit, so HTTP headers and JavaScript agree.
 
+### Authentication and public key pins
+
+Authentication challenges of the web view and its downloads go through one dispatcher; see
+<doc:Authentication>. Public key pins in ``HybridWebNavigationConfiguration/publicKeyPins`` are checked
+before your ``HybridWebSession/authenticationHandler`` is asked. A failed pin check cancels the connection
+and records ``HybridWebEvent/publicKeyPinMismatch(host:reason:)``; no host handler can overrule it.
+
+Because web views on one data store share TLS connections, a session with pins needs a data store of its
+own (``HybridWebDataStorePolicy/nonPersistent`` or ``HybridWebDataStorePolicy/identified(_:)``), and all
+open sessions on one identified store must use the same pins. Requests that bypass the web view's
+delegates, such as those of a Service Worker, are not covered by pinning.
+
+Without a handler, credentials are never supplied automatically. The built-in
+``HybridWebHTTPCredentialHandler`` does not send credentials over plain `http` unless asked to, and answers
+only the first attempt, so a wrong password cannot cause a retry loop.
+
 ### Process termination and dialogs
 
 When the web content process terminates, the session reloads automatically within the limits of

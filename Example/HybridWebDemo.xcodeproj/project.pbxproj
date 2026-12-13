@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0BA8FC3617B61F96C08AB7AA /* BasicAuthDemoViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDBD025D618CCF6BC0473553 /* BasicAuthDemoViewController.swift */; };
 		0D4D40B94264E92407B344CA /* BrowserDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD3378AB3E2CE88EB89172AC /* BrowserDemo.swift */; };
 		1F6E655C136B1FF783661B32 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFFFB8811D2BBA7F5241CB2E /* SceneDelegate.swift */; };
 		453CBE8C05DAA072307B2550 /* DemoListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E55F5EA599EBCC0BFB6B9B2 /* DemoListViewController.swift */; };
@@ -35,6 +36,7 @@
 		D3F81F39B0701038053C3FE4 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		DD3378AB3E2CE88EB89172AC /* BrowserDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserDemo.swift; sourceTree = "<group>"; };
 		EB9AE3055574142D048B1886 /* NavigationPolicyDemoViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationPolicyDemoViewController.swift; sourceTree = "<group>"; };
+		FDBD025D618CCF6BC0473553 /* BasicAuthDemoViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicAuthDemoViewController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -87,6 +89,7 @@
 		C005AB4EC4E1A49A4ED973F2 /* Demos */ = {
 			isa = PBXGroup;
 			children = (
+				FDBD025D618CCF6BC0473553 /* BasicAuthDemoViewController.swift */,
 				DD3378AB3E2CE88EB89172AC /* BrowserDemo.swift */,
 				3E55F5EA599EBCC0BFB6B9B2 /* DemoListViewController.swift */,
 				86C193CC2A243C285E9F29AE /* HybridDemo.swift */,
@@ -203,6 +206,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AEF84B8E20B4746F76004A09 /* AppDelegate.swift in Sources */,
+				0BA8FC3617B61F96C08AB7AA /* BasicAuthDemoViewController.swift in Sources */,
 				0D4D40B94264E92407B344CA /* BrowserDemo.swift in Sources */,
 				E41976EF7F0122FE16549489 /* DemoEventLog.swift in Sources */,
 				453CBE8C05DAA072307B2550 /* DemoListViewController.swift in Sources */,

@@ -44,6 +44,8 @@ splits those concerns and makes trust explicit:
 - **Secure by default.** HTTPS only unless you opt in, custom schemes are allow-listed, dangerous URLs
   (`javascript:`, top-level `data:`, stray `file:`) are always blocked, and bridge calls are authorized
   per **origin, frame and method**. The origin comes from WebKit, never from the message payload.
+- **Authentication and pinning.** Answer HTTP authentication and client certificate challenges with
+  your own handler, and pin servers' public keys; a failed pin check cannot be overruled.
 - **A robust bridge.** Versioned wire protocol, handshake, size and depth limits, rate limiting,
   timeouts, and cancellation of every pending call when the page changes. Every call is answered
   exactly once; internal errors never leak details to the page.

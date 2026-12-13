@@ -5,6 +5,26 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+### Added
+- `HybridWebSession.authenticationHandler` (`HybridWebAuthenticationChallengeHandling`) answers the
+  authentication challenges of the web view and its downloads. Without a handler, challenges get the
+  system's default handling, as before. The session retains its handler.
+- `HybridWebAuthenticationResponse`, `HybridWebAuthenticationHandlerChain` (first non-`nil` answer wins) and
+  `HybridWebHTTPCredentialHandler` (fixed Basic, Digest and NTLM credentials per host; answers only the
+  first attempt and, unless `allowsInsecureTransport` is set, never over plain `http`).
+- Public key pinning: `HybridWebNavigationConfiguration.publicKeyPins` (`HybridWebPublicKeyPin`, SHA-256 of
+  the SubjectPublicKeyInfo, any certificate in the chain may match). A failed check cancels the connection,
+  cannot be overruled by the handler and is recorded as
+  `HybridWebEvent.publicKeyPinMismatch(host:reason:)` with a `HybridWebPinFailureReason`. Pins are empty by default.
+- `HybridWebConfigurationError.invalidPublicKeyPin(_:)`, `.publicKeyPinsRequireIsolatedDataStore` (pins
+  need a `.nonPersistent` or `.identified` data store) and `.conflictingPublicKeyPins` (thrown by the
+  session initializer when an open session on the same identified data store uses different pins).
+- Documentation: the Authentication Challenges article.
+
+### Changed
+- `HybridWebEvent` and `HybridWebConfigurationError` have new cases; exhaustive `switch` statements over
+  them need updating.
+
 ### Fixed
 - A download without `Content-Length` that grew past `HybridWebDownloadPolicy.maxBytes` while still
   transferring was cancelled but never reported, and its partial file was left behind: WebKit does not
