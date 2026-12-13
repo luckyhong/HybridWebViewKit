@@ -131,16 +131,19 @@ extension HybridWebSession {
 
     // MARK: - First navigation
 
-    /// A popup's main frame was allowed to navigate; once that is a real page, refusals no longer end it.
-    func popupNavigationWasAllowed(to url: URL?) {
+    /// A popup's main frame committed a document; once that is a real page, refusals no longer end it.
+    ///
+    /// Waiting for the commit rather than the first allowed decision also covers the redirects of the
+    /// first navigation: a refused redirect still ends the popup instead of leaving it empty.
+    func popupNavigationDidCommit(to url: URL?) {
         guard awaitsFirstPopupNavigation, let url, !url.absoluteString.lowercased().hasPrefix("about:blank") else {
             return
         }
         awaitsFirstPopupNavigation = false
     }
 
-    /// Ends a popup whose first real navigation was refused, instead of leaving an empty window or a
-    /// failure page. Returns whether it did.
+    /// Ends a popup whose first real navigation, or a redirect of it, was refused before anything committed,
+    /// instead of leaving an empty window or a failure page. Returns whether it did.
     ///
     /// The popup ends after the current decision, so a `.route` or `.openExternally` hand-off still happens.
     func popupNavigationWasRefused(_ decision: HybridWebNavigationDecision) -> Bool {

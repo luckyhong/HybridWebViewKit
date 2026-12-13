@@ -70,7 +70,7 @@ public final class HybridWebSession {
     public let isPopup: Bool
     /// The opener's presenter when this popup opened, kept to dismiss the popup even after the opener is gone.
     weak var popupDismisser: (any HybridWebPopupPresenting)?
-    /// A popup whose first real page (anything but `about:blank`) has not been allowed yet.
+    /// A popup whose first real page (anything but `about:blank`) has not committed yet.
     var awaitsFirstPopupNavigation = false
     /// Set once the session started ending this popup, so the presenter is asked to dismiss it only once.
     var isDismissingPopup = false

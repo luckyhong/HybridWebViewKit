@@ -56,7 +56,6 @@ extension HybridWebSession {
             }
             if request.isMainFrame {
                 pendingMainFrameMethod = request.httpMethod
-                popupNavigationWasAllowed(to: request.url)
             }
             return .allow
         case .cancel:
@@ -150,6 +149,7 @@ extension HybridWebSession {
         isShowingContentSource = navigation != nil && navigation === contentSourceNavigation
         committedMainFrameMethod = pendingMainFrameMethod
         lastCommittedURL = webView.url
+        popupNavigationDidCommit(to: webView.url)
         bridgeTitleOverride = nil
         bridgeDocumentDidChange()
         guard !isContentUnloaded else { return }
