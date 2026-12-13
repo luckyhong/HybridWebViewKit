@@ -65,6 +65,20 @@ final class HybridWebSessionCookieTests: RuntimeTestCase {
         XCTAssertEqual(cookies.map(\.name), ["keep"])
     }
 
+    func testDeleteCookiesRemovesDomainCookie() async throws {
+        let session = try makeNonPersistentSession()
+        let stored = await session.setCookie(
+            HybridWebCookie(name: "d", value: "1", domain: ".example.com", isSecure: false, isHTTPOnly: false)
+        )
+        XCTAssertTrue(stored)
+        let before = await session.cookies()
+        XCTAssertEqual(before.map(\.domain), [".example.com"])
+
+        await session.deleteCookies { $0.name == "d" }
+        let after = await session.cookies()
+        XCTAssertTrue(after.isEmpty)
+    }
+
     func testInvalidCookieIsRefused() async throws {
         let session = try makeNonPersistentSession()
         let stored = await session.setCookie(
@@ -79,13 +93,16 @@ final class HybridWebSessionCookieTests: RuntimeTestCase {
 // MARK: - Synchronization with HTTPCookieStorage
 
 extension HybridWebSessionCookieTests {
-    /// A cookie storage of its own for each test, so nothing reaches `HTTPCookieStorage.shared`.
+    /// A cookie storage apart from `HTTPCookieStorage.shared`, emptied before and after each test.
     ///
     /// `HTTPCookieStorage.sharedCookieStorage(forGroupContainerIdentifier:)` works in the simulator test
     /// runner without an app group entitlement: each identifier gives a separate storage that posts
-    /// `NSHTTPCookieManagerCookiesChanged` with itself as the object. The tests use it.
+    /// `NSHTTPCookieManagerCookiesChanged` with itself as the object. The simulator registers a group
+    /// container for every identifier, which a test cannot remove, so all tests share one fixed identifier
+    /// instead of creating a container per test.
     private func makeNativeStorage() -> HTTPCookieStorage {
-        let storage = HTTPCookieStorage.sharedCookieStorage(forGroupContainerIdentifier: "hybridweb.test.\(UUID())")
+        let storage = HTTPCookieStorage.sharedCookieStorage(forGroupContainerIdentifier: "hybridweb.test.cookies")
+        storage.cookies?.forEach(storage.deleteCookie)
         addTeardownBlock {
             storage.cookies?.forEach(storage.deleteCookie)
         }
@@ -279,6 +296,30 @@ extension HybridWebSessionCookieTests {
 
         sync.stop()
         XCTAssertFalse(sync.isRunning)
+        try setNative(localCookie("late"), in: storage)
+
+        try await waitForCookies(native: storage, web: control) { _, web in
+            web.contains { $0.name == "late" }
+        }
+        let web = await session.cookies()
+        XCTAssertTrue(web.isEmpty)
+    }
+
+    func testReleasingTheSyncEndsSynchronization() async throws {
+        let storage = makeNativeStorage()
+        let session = try makeNonPersistentSession()
+        let control = try await makeDefaultStoreSession()
+        let controlSync = makeSync(control, storage: storage)
+        await controlSync.start()
+        weak var released: HybridWebCookieSync?
+        do {
+            let sync = HybridWebCookieSync(session: session, nativeStorage: storage, domains: [.exact("127.0.0.1")])
+            released = sync
+            await sync.start()
+            XCTAssertTrue(sync.isRunning)
+        }
+        // Nothing else holds the sync once `start()` returned, so it is released right here.
+        XCTAssertNil(released)
         try setNative(localCookie("late"), in: storage)
 
         try await waitForCookies(native: storage, web: control) { _, web in
