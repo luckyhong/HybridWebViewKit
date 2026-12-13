@@ -1,6 +1,7 @@
 # Authentication Challenges
 
-Answer HTTP authentication and client certificate requests, and pin the public keys of your servers.
+Answer HTTP authentication and client certificate requests, pin the public keys of your servers, and
+share cookies between the app and the page.
 
 ## Overview
 
@@ -124,6 +125,63 @@ that serves its content through a Service Worker.
 Pinning also does not replace the system's trust evaluation: a pinned host must first pass it, so a
 self-signed certificate is not accepted just because its key is pinned.
 
+### Cookies
+
+A session reads and writes the cookies of its website data store:
+
+```swift
+let cookies = await session.cookies(for: URL(string: "https://app.example.com/")!)
+await session.setCookie(HybridWebCookie(name: "session", value: sessionValue, domain: "app.example.com"))
+await session.deleteCookies { $0.name == "session" }
+```
+
+- ``HybridWebSession/cookies(for:)`` returns every cookie of the store, or, given a URL, the cookies a
+  request to it would carry.
+- ``HybridWebSession/setCookie(_:)`` returns `false` and writes nothing when the cookie has an empty name
+  or domain, or when Foundation cannot represent it.
+- ``HybridWebSession/deleteCookies(where:)`` reads the store, then deletes the matching cookies; a cookie
+  written in between is not affected.
+
+These methods act on the session's data store, not on the session alone: the
+``HybridWebDataStorePolicy/default`` store, and so its cookies, is shared by every session that uses it.
+
+#### Synchronizing with the app's cookies
+
+When the app signs in natively and the page needs the cookie, or the other way round, let a
+``HybridWebCookieSync`` keep both sides equal. Keep a reference to it; nothing is synchronized without one.
+
+```swift
+let sync = HybridWebCookieSync(session: session, domains: [.domainAndSubdomains("example.com")])
+await sync.start()
+```
+
+- **Allow-list.** Only cookies whose domain matches one of the ``HybridWebCookieDomain`` values are read,
+  written or deleted, on either side. An empty list is a programming error.
+- **HTTP-only cookies** are left alone on both sides unless you pass `includesHTTPOnlyCookies: true`.
+  Session cookies are often HTTP-only, so a login usually needs this option.
+- **Initial alignment.** ``HybridWebCookieSync/start()`` first copies the app's cookies that the web
+  side lacks or holds with another value, then the web side's cookies that the app lacks. When both sides
+  hold a cookie with different values, the app's value wins.
+- **Changes** after that are copied as each side reports them: additions, changes and deletions. An
+  expired cookie counts as deleted. When both sides changed the same cookie, the app's value wins again.
+  `direction` limits the copying to one way (``HybridWebCookieSyncDirection``).
+- **Refused cookies.** A cookie the other side does not store is recorded once as
+  ``HybridWebEvent/cookieSyncRejected(name:domain:)``, without its value, and is not written to that side
+  again. A cookie the other side stores with another value is taken as it was stored.
+- **End.** Synchronization stops when you call ``HybridWebCookieSync/stop()``, when the session closes, or
+  when the sync object is released. A stopped sync cannot be started again.
+
+The app's side reports every change of its `HTTPCookieStorage`. The web side relies on WebKit's cookie
+store observer, which in testing reported changes of the ``HybridWebDataStorePolicy/default`` store only,
+none for ``HybridWebDataStorePolicy/nonPersistent`` or ``HybridWebDataStorePolicy/identified(_:)``
+stores. The sync therefore also aligns whenever a main-frame document is committed and whenever the app's
+cookies change; with those stores, a cookie the page sets reaches the app at the latest with the next
+main-frame navigation.
+
+Foundation reports both `SameSite=None` and a missing `SameSite` attribute as no policy, so
+``HybridWebCookie/sameSite`` is `nil` for both, and such a cookie is written to the other side without a
+`SameSite` attribute.
+
 ## Topics
 
 ### Handling challenges
@@ -137,3 +195,10 @@ self-signed certificate is not accepted just because its key is pinned.
 
 - ``HybridWebPublicKeyPin``
 - ``HybridWebPinFailureReason``
+
+### Cookies
+
+- ``HybridWebCookie``
+- ``HybridWebCookieDomain``
+- ``HybridWebCookieSync``
+- ``HybridWebCookieSyncDirection``

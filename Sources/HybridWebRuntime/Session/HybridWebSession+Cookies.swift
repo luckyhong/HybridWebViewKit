@@ -6,7 +6,7 @@ extension HybridWebSession {
     /// Returns the cookies held by this session's website data store.
     ///
     /// - Parameter url: When given, only cookies that apply to this URL are returned (see
-    ///   ``HybridWebCookie/isApplicable(to:)``). When `nil`, every cookie in the store is returned.
+    ///   `HybridWebCookie.isApplicable(to:)`). When `nil`, every cookie in the store is returned.
     public func cookies(for url: URL? = nil) async -> [HybridWebCookie] {
         let all = await cookieStore.allHTTPCookies()
         let converted = all.map(HybridWebCookie.init)
