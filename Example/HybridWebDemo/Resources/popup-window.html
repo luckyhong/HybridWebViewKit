@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Example window</title>
+<style>
+  :root { color-scheme: light; }
+  body { font: -apple-system-body; margin: 16px; line-height: 1.4; }
+  h1 { font: -apple-system-title2; margin: 0 0 8px; }
+  button { font: -apple-system-body; padding: 8px 12px; margin: 6px 0; display: block; }
+  dt { font-weight: 600; margin-top: 8px; }
+  dd { margin: 0; }
+  small { color: #6c6c70; display: block; margin-top: 16px; }
+</style>
+</head>
+<body>
+<h1>A window opened by the page</h1>
+<p>It stands in for a sign-in window: it reports a result to the page that opened it and closes itself.</p>
+
+<dl>
+  <dt>Opened by</dt><dd id="via"></dd>
+  <dt>window.opener</dt><dd id="opener"></dd>
+  <dt>Bridge (window.HybridWeb)</dt><dd id="bridge"></dd>
+</dl>
+
+<button id="approve">Send "approved" and close</button>
+<button id="send">Send a message and stay open</button>
+<button id="close">window.close()</button>
+
+<small>The close button in the navigation bar and swiping the sheet down close the window too.</small>
+
+<script>
+  var via = new URLSearchParams(window.location.search).get('via') || 'unknown';
+  document.getElementById('via').textContent = via;
+  document.getElementById('opener').textContent = window.opener ? 'available' : 'none';
+  document.getElementById('bridge').textContent =
+    typeof window.HybridWeb === 'undefined' ? 'not available, as in every popup' : 'available';
+
+  var count = 0;
+
+  function send(text) {
+    if (!window.opener) {
+      return;
+    }
+    // Name the opener's origin instead of '*', so the result cannot reach another page.
+    window.opener.postMessage({ type: 'demo-result', text: text }, window.location.origin);
+  }
+
+  document.getElementById('approve').addEventListener('click', function () {
+    send('approved (opened by ' + via + ')');
+    window.close();
+  });
+
+  document.getElementById('send').addEventListener('click', function () {
+    count += 1;
+    send('message ' + count + ' (opened by ' + via + ')');
+  });
+
+  document.getElementById('close').addEventListener('click', function () {
+    window.close();
+  });
+</script>
+</body>
+</html>

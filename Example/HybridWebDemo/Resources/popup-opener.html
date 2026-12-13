@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popup windows</title>
+<style>
+  :root { color-scheme: light; }
+  body { font: -apple-system-body; margin: 16px; line-height: 1.4; }
+  h1 { font: -apple-system-title2; margin: 0 0 8px; }
+  h2 { font: -apple-system-headline; margin: 24px 0 8px; }
+  button { font: -apple-system-body; padding: 8px 12px; }
+  p { margin: 16px 0; }
+  small { color: #6c6c70; display: block; margin-top: 4px; }
+  #log { padding-left: 20px; }
+</style>
+</head>
+<body>
+<h1>Open a window</h1>
+<p>This session uses <code>newWindowBehavior = .popup</code>. Each window the page opens becomes a child
+session, and <code>HybridWebViewController</code> presents it as a sheet. The window has no bridge, runs this
+session's navigation rules and shares its cookies.</p>
+
+<p><button id="open">window.open()</button>
+<small>Open the window in the tap handler, as sign-in libraries do. Windows opened later, after an
+asynchronous call, are blocked by WebKit.</small></p>
+
+<p><button id="blank">Open a blank window, then set its address</button>
+<small>For pages that only know the address after some work: open the window during the tap, navigate
+it afterwards.</small></p>
+
+<p><a href="window.html?via=link" target="_blank">A link with target="_blank"</a>
+<small>Opens the same window page. Like other browsers, WebKit gives a window opened by a link no
+<code>window.opener</code> unless the link has <code>rel="opener"</code>, so this window cannot report back.</small></p>
+
+<h2>Messages from windows</h2>
+<ol id="log"><li>Nothing yet. Open a window and send a result.</li></ol>
+
+<script>
+  var log = document.getElementById('log');
+  var empty = true;
+
+  function show(text) {
+    if (empty) {
+      log.textContent = '';
+      empty = false;
+    }
+    var item = document.createElement('li');
+    item.textContent = text;
+    log.insertBefore(item, log.firstChild);
+  }
+
+  document.getElementById('open').addEventListener('click', function () {
+    window.open('window.html?via=open', 'demo-window');
+  });
+
+  document.getElementById('blank').addEventListener('click', function () {
+    var opened = window.open();
+    if (!opened) {
+      show('The window was not opened.');
+      return;
+    }
+    setTimeout(function () { opened.location = 'window.html?via=blank'; }, 300);
+  });
+
+  window.addEventListener('message', function (event) {
+    // Accept only messages from this page's own origin. A page that talks to a sign-in window checks
+    // the sign-in provider's origin here.
+    if (event.origin !== window.location.origin) {
+      return;
+    }
+    var data = event.data || {};
+    if (data.type === 'demo-result') {
+      show('Window sent: ' + data.text);
+    }
+  });
+</script>
+</body>
+</html>

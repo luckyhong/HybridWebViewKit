@@ -10,6 +10,7 @@ path (`..`), so it always builds against the sources in this repository.
 | Hybrid page | A page served from a virtual host (`demo-app://playground`), the standard plugins from `HybridWebCapabilities`, a custom typed plugin with an event, and calls refused by access rules |
 | Navigation policy | A screen composed from `HybridWebView`, `HybridWebProgressBar` and `HybridWebNavigationItemCoordinator`; a host policy that cancels and routes; built-in rules for plain HTTP and unknown schemes |
 | Basic authentication | `HybridWebHTTPCredentialHandler` as the session's authentication handler, with a non-persistent data store. Enter the address, user name and password of a Basic-protected https page you control; the demo contains no account |
+| Popup windows | `HybridWebNewWindowBehavior.popup` with `HybridWebViewController` as the default popup presenter: `window.open`, a blank window navigated later and a `target="_blank"` link each open a sheet. Windows opened by script report back with `postMessage` and close themselves with `window.close()`; the close button and swiping down close them too. Both pages are bundled; no account or third-party page is involved |
 
 Diagnostic events of every session are printed to the console (`Logger` subsystem `HybridWebDemo`). In
 debug builds the web views can be inspected with Safari's Develop menu.
