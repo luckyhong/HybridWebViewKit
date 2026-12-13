@@ -31,7 +31,7 @@ JavaScript 桥与原生通信的可信 Hybrid 页面。
 - **可组合的 UI。** 可嵌入的 `HybridWebView`（铺满或自适应高度）、开箱即用的 `HybridWebViewController`，
   以及进度条、工具栏、导航项协调器、页面状态视图等可复用部件。
 - **现代 Swift。** Swift 6 语言模式 + 完整并发检查，无 `@unchecked Sendable`、无单例，**零三方依赖**
-  （只用 UIKit 与 WebKit）。
+  （只用 Apple 系统框架）。
 - **测试充分。** 220+ 个 XCTest 在 iOS 模拟器上无宿主运行，包含基于本地 HTTP 服务的真实 `WKWebView` 加载；
   JS SDK 与 Swift 测试共享同一份协议样例。
 

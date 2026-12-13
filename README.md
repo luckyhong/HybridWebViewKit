@@ -55,7 +55,7 @@ splits those concerns and makes trust explicit:
   `HybridWebViewController`, and reusable parts: progress bar, toolbar, navigation item coordinator
   and page state view.
 - **Modern Swift.** Swift 6 language mode with complete concurrency checking, no `@unchecked Sendable`,
-  no singletons, and **zero third-party dependencies** (UIKit and WebKit only).
+  no singletons, and **zero third-party dependencies** (Apple system frameworks only).
 - **Well tested.** 220+ XCTest cases run on the iOS Simulator without an app host, including real
   `WKWebView` loads against a local HTTP server; the JavaScript SDK shares protocol fixtures with the
   Swift tests.

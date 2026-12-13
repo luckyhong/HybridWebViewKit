@@ -67,8 +67,10 @@ public final class HybridWebAuthenticationHandlerChain: HybridWebAuthenticationC
 /// - Hosts are matched exactly and case-insensitively; the port is ignored.
 /// - Only the first attempt is answered (`previousFailureCount == 0`). After a rejected credential the
 ///   handler returns `nil`, so the system shows the server's failure instead of retrying forever.
-/// - A protection space that does not receive credentials securely (Basic over plain HTTP) is not
-///   answered unless `allowsInsecureTransport` is `true`, so passwords are not sent in clear text by accident.
+/// - A protection space that does not receive credentials securely (`receivesCredentialSecurely` is
+///   `false`, such as Basic over plain HTTP) is not answered unless `allowsInsecureTransport` is `true`,
+///   so passwords are not sent in clear text by accident. Digest and NTLM do not transmit the password
+///   itself and may be answered over plain HTTP.
 /// - Every other challenge, including server trust, gets `nil`.
 @MainActor
 public final class HybridWebHTTPCredentialHandler: HybridWebAuthenticationChallengeHandling {
@@ -84,7 +86,8 @@ public final class HybridWebHTTPCredentialHandler: HybridWebAuthenticationChalle
     /// - Parameters:
     ///   - credentials: Credentials keyed by host name. Keys are lower-cased; when two keys differ only
     ///     in case, the one that sorts first is used.
-    ///   - allowsInsecureTransport: Whether to answer protection spaces that send the credential in clear text.
+    ///   - allowsInsecureTransport: Whether to answer protection spaces that would send the password in clear text
+    ///     (`receivesCredentialSecurely == false`).
     public init(credentials: [String: URLCredential], allowsInsecureTransport: Bool = false) {
         var lowercased: [String: URLCredential] = [:]
         for key in credentials.keys.sorted() {

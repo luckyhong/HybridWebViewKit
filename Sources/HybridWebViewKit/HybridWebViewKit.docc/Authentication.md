@@ -41,9 +41,10 @@ session.authenticationHandler = HybridWebHTTPCredentialHandler(credentials: ["in
 - Hosts match case-insensitively; the port is ignored.
 - Only the first attempt is answered. After the server rejects the credential the handler returns `nil`,
   so the page shows the server's response instead of retrying forever.
-- Credentials are not sent over plain `http`. Basic authentication there would send the password in
-  clear text, so the handler stays silent unless you pass `allowsInsecureTransport: true`, for example for
-  a test server on your own machine.
+- A protection space that would send the password in clear text (its `receivesCredentialSecurely` is
+  `false`, such as Basic authentication over plain `http`) is not answered unless you pass
+  `allowsInsecureTransport: true`, for example for a test server on your own machine. Digest and NTLM do
+  not transmit the password itself, so they may be answered over plain `http` as well.
 - Other challenges, including server trust, get `nil`.
 
 To combine several handlers, wrap them in ``HybridWebAuthenticationHandlerChain``; the first answer that

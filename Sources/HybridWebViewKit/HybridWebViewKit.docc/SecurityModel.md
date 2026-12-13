@@ -101,9 +101,12 @@ own (``HybridWebDataStorePolicy/nonPersistent`` or ``HybridWebDataStorePolicy/id
 open sessions on one identified store must use the same pins. Requests that bypass the web view's
 delegates, such as those of a Service Worker, are not covered by pinning.
 
-Without a handler, credentials are never supplied automatically. The built-in
-``HybridWebHTTPCredentialHandler`` does not send credentials over plain `http` unless asked to, and answers
-only the first attempt, so a wrong password cannot cause a retry loop.
+Without a handler, the session supplies no credentials of its own; under default handling the system may
+still use credentials it has stored. The built-in ``HybridWebHTTPCredentialHandler`` does not answer a
+protection space that would send the password in clear text (`receivesCredentialSecurely == false`, such
+as Basic over plain `http`) unless `allowsInsecureTransport` is `true`; Digest and NTLM, which do not
+transmit the password itself, may be answered over `http`. It answers only the first attempt, so a wrong
+password cannot cause a retry loop.
 
 ### Process termination and dialogs
 

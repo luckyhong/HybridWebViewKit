@@ -11,7 +11,8 @@ All notable changes to this package are documented here. The project follows
   system's default handling, as before. The session retains its handler.
 - `HybridWebAuthenticationResponse`, `HybridWebAuthenticationHandlerChain` (first non-`nil` answer wins) and
   `HybridWebHTTPCredentialHandler` (fixed Basic, Digest and NTLM credentials per host; answers only the
-  first attempt and, unless `allowsInsecureTransport` is set, never over plain `http`).
+  first attempt and, unless `allowsInsecureTransport` is set, never when the protection space would send
+  the password in clear text, such as Basic over plain `http`; Digest and NTLM may be answered over `http`).
 - Public key pinning: `HybridWebNavigationConfiguration.publicKeyPins` (`HybridWebPublicKeyPin`, SHA-256 of
   the SubjectPublicKeyInfo, any certificate in the chain may match). A failed check cancels the connection,
   cannot be overruled by the handler and is recorded as
@@ -22,8 +23,9 @@ All notable changes to this package are documented here. The project follows
 - Documentation: the Authentication Challenges article.
 
 ### Changed
-- `HybridWebEvent` and `HybridWebConfigurationError` have new cases; exhaustive `switch` statements over
-  them need updating.
+- Source-breaking for exhaustive `switch` statements: new cases `HybridWebEvent.publicKeyPinMismatch(host:reason:)`,
+  `HybridWebConfigurationError.invalidPublicKeyPin(_:)`, `.publicKeyPinsRequireIsolatedDataStore` and
+  `.conflictingPublicKeyPins`.
 
 ### Fixed
 - A download without `Content-Length` that grew past `HybridWebDownloadPolicy.maxBytes` while still
