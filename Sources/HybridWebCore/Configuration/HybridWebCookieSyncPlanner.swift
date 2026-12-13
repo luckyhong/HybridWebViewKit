@@ -28,6 +28,11 @@ package struct HybridWebCookieSyncPlan: Equatable, Sendable {
         self.toNative = toNative
         self.deleteFromNative = deleteFromNative
     }
+
+    /// Whether the round writes and deletes nothing.
+    package var isEmpty: Bool {
+        toWeb.isEmpty && deleteFromWeb.isEmpty && toNative.isEmpty && deleteFromNative.isEmpty
+    }
 }
 
 /// Decides how to bring the native and web cookie stores in line, without touching either store.
@@ -37,10 +42,11 @@ package struct HybridWebCookieSyncPlan: Equatable, Sendable {
 /// again and passes the result to ``recordObserved(native:web:now:)``.
 ///
 /// Only cookies whose domain is selected, that are not HTTP-only (unless included) and that have not
-/// expired take part; an expired cookie counts as deleted. Cookies are compared in normalized form,
-/// but writes carry the source store's original values. The planner keeps one snapshot per side and
-/// copies only what changed on a side relative to its own snapshot, so the echo of its own writes,
-/// values rewritten by a store, and cookies a store refused never bounce back.
+/// expired take part; an expired cookie counts as deleted. Unless HTTP-only cookies are included, a key
+/// a store holds as an HTTP-only cookie is never written to or deleted from that store. Cookies are
+/// compared in normalized form, but writes carry the source store's original values. The planner keeps
+/// one snapshot per side and copies only what changed on a side relative to its own snapshot, so the echo
+/// of its own writes, attributes rewritten by a store, and cookies a store refused never bounce back.
 package struct HybridWebCookieSyncPlanner {
     private typealias Store = [HybridWebCookieKey: HybridWebCookie]
 
@@ -48,6 +54,15 @@ package struct HybridWebCookieSyncPlanner {
     private struct Entry {
         var original: HybridWebCookie
         var normalized: HybridWebCookie
+    }
+
+    /// One store as the planner sees it.
+    private struct Side {
+        /// The cookies that take part, by key.
+        var entries: [HybridWebCookieKey: Entry] = [:]
+        /// Keys of selected, unexpired HTTP-only cookies left out because HTTP-only cookies are not
+        /// included. The planner never writes to or deletes these keys on this store.
+        var httpOnlyKeys: Set<HybridWebCookieKey> = []
     }
 
     private let domains: [HybridWebCookieDomain]
@@ -83,25 +98,25 @@ package struct HybridWebCookieSyncPlanner {
         web: [HybridWebCookie],
         now: Date
     ) -> HybridWebCookieSyncPlan {
-        let nativeEntries = filtered(native, now: now)
-        let webEntries = filtered(web, now: now)
+        let nativeSide = filtered(native, now: now)
+        let webSide = filtered(web, now: now)
         var plan = HybridWebCookieSyncPlan()
         if copiesToWeb {
-            plan.toWeb = nativeEntries.values
-                .filter { $0.normalized != webEntries[$0.normalized.key]?.normalized }
-                .filter { !rejectedByWeb.contains($0.normalized) }
+            plan.toWeb = nativeSide.entries.values
+                .filter { $0.normalized != webSide.entries[$0.normalized.key]?.normalized }
+                .filter { !rejectedByWeb.contains($0.normalized) && !webSide.httpOnlyKeys.contains($0.normalized.key) }
                 .map(\.original)
         }
         if copiesToNative {
-            plan.toNative = webEntries.values
+            plan.toNative = webSide.entries.values
                 .filter { entry in
-                    guard let existing = nativeEntries[entry.normalized.key] else { return true }
+                    guard let existing = nativeSide.entries[entry.normalized.key] else { return true }
                     return direction == .webToNative && existing.normalized != entry.normalized
                 }
-                .filter { !rejectedByNative.contains($0.normalized) }
+                .filter { !rejectedByNative.contains($0.normalized) && !nativeSide.httpOnlyKeys.contains($0.normalized.key) }
                 .map(\.original)
         }
-        return finish(plan, native: nativeEntries, web: webEntries)
+        return finish(plan, native: nativeSide.entries, web: webSide.entries)
     }
 
     /// Plans one round after the initial alignment: whatever changed on a side since its snapshot is
@@ -114,61 +129,58 @@ package struct HybridWebCookieSyncPlanner {
         guard let nativeSnapshot, let webSnapshot else {
             return initialPlan(native: native, web: web, now: now)
         }
-        let nativeEntries = filtered(native, now: now)
-        let webEntries = filtered(web, now: now)
-        let nativeChanges = Self.changedKeys(nativeEntries, since: nativeSnapshot)
-        let webChanges = Self.changedKeys(webEntries, since: webSnapshot)
+        let nativeSide = filtered(native, now: now)
+        let webSide = filtered(web, now: now)
+        let nativeChanges = Self.changedKeys(nativeSide.entries, since: nativeSnapshot)
+        let webChanges = Self.changedKeys(webSide.entries, since: webSnapshot)
 
         var plan = HybridWebCookieSyncPlan()
         if copiesToWeb {
             for key in nativeChanges {
-                Self.propagate(key, from: nativeEntries, to: webEntries, rejected: rejectedByWeb,
+                Self.propagate(key, from: nativeSide.entries, to: webSide, rejected: rejectedByWeb,
                                writes: &plan.toWeb, deletes: &plan.deleteFromWeb)
             }
         }
         if copiesToNative {
             // When both sides changed the same cookie and native changes are copied, native wins.
             for key in webChanges where !(copiesToWeb && nativeChanges.contains(key)) {
-                Self.propagate(key, from: webEntries, to: nativeEntries, rejected: rejectedByNative,
+                Self.propagate(key, from: webSide.entries, to: nativeSide, rejected: rejectedByNative,
                                writes: &plan.toNative, deletes: &plan.deleteFromNative)
             }
         }
-        return finish(plan, native: nativeEntries, web: webEntries)
+        return finish(plan, native: nativeSide.entries, web: webSide.entries)
     }
 
     /// Checks the last round's writes and deletions against the stores' state after them, and returns the
-    /// planned cookies a store refused, that is, whose key it does not hold.
+    /// planned cookies a store refused, that is, whose key it does not hold at all.
     ///
     /// Only the target side's snapshot entries for the keys written or deleted in the last round take the
-    /// observed state: a refused cookie is recorded as absent (and never deleted at its source), and a
-    /// cookie a store holds with a different value was rewritten, not refused, so its rewritten value
-    /// becomes the snapshot. Every other entry keeps the state expected before the round, so a change
-    /// either store made while the round ran is still seen, and copied, by the next round.
+    /// observed state, so every other entry keeps the state expected before the round and a change either
+    /// store made while the round ran is still seen, and copied, by the next round. For a written key:
+    /// - absent: refused. It is recorded as absent (and never deleted at its source) and not written to that
+    ///   side again. A written cookie the target deleted before the re-read is indistinguishable from a
+    ///   refused one and is reported as refused as well.
+    /// - held only as an excluded HTTP-only cookie: not refused; recorded as absent.
+    /// - held with the written value but other attributes: rewritten by the store; the rewritten cookie
+    ///   becomes the snapshot.
+    /// - held with another value: changed by the target while the round ran. The snapshot keeps the written
+    ///   cookie, so the next round sees the change and copies it (unless the native side changed too).
     @discardableResult
     package mutating func recordObserved(
         native: [HybridWebCookie],
         web: [HybridWebCookie],
         now: Date
     ) -> [HybridWebCookie] {
-        let nativeEntries = filtered(native, now: now)
-        let webEntries = filtered(web, now: now)
-        var newlyRejected: [HybridWebCookie] = []
-        for cookie in pendingToWeb where webEntries[cookie.key] == nil {
-            if rejectedByWeb.insert(cookie.normalized()).inserted {
-                newlyRejected.append(cookie)
-            }
-        }
-        for cookie in pendingToNative where nativeEntries[cookie.key] == nil {
-            if rejectedByNative.insert(cookie.normalized()).inserted {
-                newlyRejected.append(cookie)
-            }
-        }
-        for key in pendingToWeb.map(\.key) + pendingDeleteFromWeb {
-            webSnapshot?[key] = webEntries[key]?.normalized
-        }
-        for key in pendingToNative.map(\.key) + pendingDeleteFromNative {
-            nativeSnapshot?[key] = nativeEntries[key]?.normalized
-        }
+        let nativeSide = filtered(native, now: now)
+        let webSide = filtered(web, now: now)
+        var newlyRejected = Self.settle(
+            written: pendingToWeb, deleted: pendingDeleteFromWeb, observed: webSide,
+            snapshot: &webSnapshot, rejected: &rejectedByWeb
+        )
+        newlyRejected += Self.settle(
+            written: pendingToNative, deleted: pendingDeleteFromNative, observed: nativeSide,
+            snapshot: &nativeSnapshot, rejected: &rejectedByNative
+        )
         pendingToWeb = []
         pendingToNative = []
         pendingDeleteFromWeb = []
@@ -178,20 +190,50 @@ package struct HybridWebCookieSyncPlanner {
 
     // MARK: - Helpers
 
-    private func filtered(_ cookies: [HybridWebCookie], now: Date) -> [HybridWebCookieKey: Entry] {
-        var entries: [HybridWebCookieKey: Entry] = [:]
+    private func filtered(_ cookies: [HybridWebCookie], now: Date) -> Side {
+        var side = Side()
         for cookie in cookies {
-            guard includesHTTPOnly || !cookie.isHTTPOnly,
-                  cookie.expiresAt.map({ $0 > now }) ?? true,
+            guard cookie.expiresAt.map({ $0 > now }) ?? true,
                   domains.contains(where: { $0.matches(cookieDomain: cookie.domain) })
             else { continue }
-            let normalized = cookie.normalized()
-            if let existing = entries[normalized.key], !Self.prefers(cookie, over: existing.original) {
+            if cookie.isHTTPOnly, !includesHTTPOnly {
+                side.httpOnlyKeys.insert(cookie.key)
                 continue
             }
-            entries[normalized.key] = Entry(original: cookie, normalized: normalized)
+            let normalized = cookie.normalized()
+            if let existing = side.entries[normalized.key], !Self.prefers(cookie, over: existing.original) {
+                continue
+            }
+            side.entries[normalized.key] = Entry(original: cookie, normalized: normalized)
         }
-        return entries
+        return side
+    }
+
+    /// Applies ``recordObserved(native:web:now:)`` to one target side: updates its snapshot for the keys
+    /// written to or deleted from it, and returns the written cookies it refused for the first time.
+    private static func settle(
+        written: [HybridWebCookie],
+        deleted: [HybridWebCookieKey],
+        observed: Side,
+        snapshot: inout Store?,
+        rejected: inout Set<HybridWebCookie>
+    ) -> [HybridWebCookie] {
+        var newlyRejected: [HybridWebCookie] = []
+        for cookie in written {
+            let held = observed.entries[cookie.key]
+            if held == nil, !observed.httpOnlyKeys.contains(cookie.key), rejected.insert(cookie.normalized()).inserted {
+                newlyRejected.append(cookie)
+            }
+            if let held, held.original.value != cookie.value {
+                // Changed by the target during the round: keep the written cookie as expected state.
+                continue
+            }
+            snapshot?[cookie.key] = held?.normalized
+        }
+        for key in deleted {
+            snapshot?[key] = observed.entries[key]?.normalized
+        }
+        return newlyRejected
     }
 
     /// Picks one of two cookies a store holds under the same key (for example a host-only `example.com`
@@ -219,21 +261,23 @@ package struct HybridWebCookieSyncPlanner {
         return keys
     }
 
-    /// Adds the write or deletion that makes `target` match `source` for `key`, unless it already does
-    /// or the target refused that exact cookie before.
+    /// Adds the write or deletion that makes `target` match `source` for `key`, unless it already does,
+    /// the target refused that exact cookie before, or the target holds the key as an excluded HTTP-only
+    /// cookie.
     private static func propagate(
         _ key: HybridWebCookieKey,
         from source: [HybridWebCookieKey: Entry],
-        to target: [HybridWebCookieKey: Entry],
+        to target: Side,
         rejected: Set<HybridWebCookie>,
         writes: inout [HybridWebCookie],
         deletes: inout [HybridWebCookieKey]
     ) {
+        guard !target.httpOnlyKeys.contains(key) else { return }
         if let entry = source[key] {
-            if entry.normalized != target[key]?.normalized, !rejected.contains(entry.normalized) {
+            if entry.normalized != target.entries[key]?.normalized, !rejected.contains(entry.normalized) {
                 writes.append(entry.original)
             }
-        } else if target[key] != nil {
+        } else if target.entries[key] != nil {
             deletes.append(key)
         }
     }

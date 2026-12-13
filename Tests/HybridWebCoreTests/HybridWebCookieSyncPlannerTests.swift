@@ -23,12 +23,13 @@ final class HybridWebCookieSyncPlannerTests: XCTestCase {
     }
 
     private func makePlanner(
-        direction: HybridWebCookieSyncDirection = .bidirectional
+        direction: HybridWebCookieSyncDirection = .bidirectional,
+        includesHTTPOnly: Bool = false
     ) -> HybridWebCookieSyncPlanner {
         HybridWebCookieSyncPlanner(
             domains: [.domainAndSubdomains("example.com")],
             direction: direction,
-            includesHTTPOnly: false
+            includesHTTPOnly: includesHTTPOnly
         )
     }
 
@@ -206,6 +207,123 @@ final class HybridWebCookieSyncPlannerTests: XCTestCase {
 
         let plan = planner.plan(native: [], web: [cookie("a", "3"), cookie("d", "1")], now: now)
         XCTAssertEqual(plan, HybridWebCookieSyncPlan(deleteFromWeb: [cookie("a", "1").key]))
+    }
+
+    func testDirectionWebToNativeNeverWritesWeb() {
+        var planner = makePlanner(direction: .webToNative)
+        // Web cookies the native side lacks or holds differently are copied; native-only cookies stay.
+        let initial = planner.initialPlan(
+            native: [cookie("a", "1"), cookie("n", "1")],
+            web: [cookie("a", "2"), cookie("b", "1")],
+            now: now
+        )
+        XCTAssertEqual(initial, HybridWebCookieSyncPlan(toNative: [cookie("a", "2"), cookie("b", "1")]))
+        let observed = planner.recordObserved(
+            native: [cookie("a", "2"), cookie("b", "1"), cookie("n", "1")],
+            web: [cookie("a", "2"), cookie("b", "1")],
+            now: now
+        )
+        XCTAssertEqual(observed, [])
+
+        // Both sides changed `a`: only the web change flows, and nothing is written to or deleted from web.
+        let plan = planner.plan(
+            native: [cookie("a", "3"), cookie("b", "1")],
+            web: [cookie("a", "4"), cookie("w", "1")],
+            now: now
+        )
+        XCTAssertEqual(plan, HybridWebCookieSyncPlan(
+            toNative: [cookie("a", "4"), cookie("w", "1")],
+            deleteFromNative: [cookie("b", "1").key]
+        ))
+    }
+
+    func testHTTPOnlyCookiesTakePartWhenIncluded() {
+        var planner = makePlanner(includesHTTPOnly: true)
+        let sid = cookie("sid", "1", isHTTPOnly: true)
+        let token = cookie("tok", "1", isHTTPOnly: true)
+        let initial = planner.initialPlan(native: [sid], web: [token], now: now)
+        XCTAssertEqual(initial, HybridWebCookieSyncPlan(toWeb: [sid], toNative: [token]))
+        XCTAssertEqual(planner.recordObserved(native: [sid, token], web: [sid, token], now: now), [])
+
+        let changedSid = cookie("sid", "2", isHTTPOnly: true)
+        let plan = planner.plan(native: [changedSid, token], web: [sid], now: now)
+        XCTAssertEqual(plan, HybridWebCookieSyncPlan(toWeb: [changedSid], deleteFromNative: [token.key]))
+    }
+
+    func testHTTPOnlyCookieOnTargetIsNeverReplaced() {
+        // Without `includesHTTPOnly`, a key the target holds as HTTP-only is not the sync's to write.
+        let httpOnly = cookie("sid", "secret", isHTTPOnly: true)
+        let cases: [(native: [HybridWebCookie], web: [HybridWebCookie], changed: ([HybridWebCookie], [HybridWebCookie]))] = [
+            ([httpOnly], [cookie("sid", "1")], ([httpOnly], [cookie("sid", "2")])),
+            ([cookie("sid", "1")], [httpOnly], ([cookie("sid", "2")], [httpOnly])),
+        ]
+        for (native, web, changed) in cases {
+            var planner = makePlanner()
+            XCTAssertEqual(planner.initialPlan(native: native, web: web, now: now), .empty)
+            XCTAssertEqual(planner.recordObserved(native: native, web: web, now: now), [])
+            XCTAssertEqual(planner.plan(native: native, web: web, now: now), .empty)
+            XCTAssertEqual(planner.recordObserved(native: native, web: web, now: now), [])
+            // A later change of the plain cookie is not written over the HTTP-only one either.
+            XCTAssertEqual(planner.plan(native: changed.0, web: changed.1, now: now), .empty)
+            XCTAssertEqual(planner.recordObserved(native: changed.0, web: changed.1, now: now), [])
+        }
+    }
+
+    func testWriteFoundHTTPOnlyOnTargetIsNotRejected() {
+        var planner = aligned([cookie("a", "1")])
+        let plan = planner.plan(native: [cookie("a", "1"), cookie("c", "1")], web: [cookie("a", "1")], now: now)
+        XCTAssertEqual(plan, HybridWebCookieSyncPlan(toWeb: [cookie("c", "1")]))
+
+        // The target now holds `c` as HTTP-only: it stores the key, outside what the sync handles.
+        let web = [cookie("a", "1"), cookie("c", "9", isHTTPOnly: true)]
+        XCTAssertEqual(planner.recordObserved(native: [cookie("a", "1"), cookie("c", "1")], web: web, now: now), [])
+        XCTAssertEqual(planner.plan(native: [cookie("a", "1"), cookie("c", "1")], web: web, now: now), .empty)
+    }
+
+    func testValueChangedOnTargetDuringRoundIsCopiedBack() {
+        var planner = aligned([cookie("a", "1")])
+        XCTAssertEqual(
+            planner.plan(native: [cookie("a", "2")], web: [cookie("a", "1")], now: now),
+            HybridWebCookieSyncPlan(toWeb: [cookie("a", "2")])
+        )
+        // Before the re-read the page set `a` to 3: a change on the web side, not a rewrite of the write.
+        XCTAssertEqual(planner.recordObserved(native: [cookie("a", "2")], web: [cookie("a", "3")], now: now), [])
+        XCTAssertEqual(
+            planner.plan(native: [cookie("a", "2")], web: [cookie("a", "3")], now: now),
+            HybridWebCookieSyncPlan(toNative: [cookie("a", "3")])
+        )
+    }
+
+    func testValueChangedOnTargetDuringRoundLosesToNewNativeChange() {
+        var planner = aligned([cookie("a", "1")])
+        _ = planner.plan(native: [cookie("a", "2")], web: [cookie("a", "1")], now: now)
+        planner.recordObserved(native: [cookie("a", "2")], web: [cookie("a", "3")], now: now)
+        // Native changed `a` again as well, so native wins.
+        XCTAssertEqual(
+            planner.plan(native: [cookie("a", "4")], web: [cookie("a", "3")], now: now),
+            HybridWebCookieSyncPlan(toWeb: [cookie("a", "4")])
+        )
+    }
+
+    func testRewrittenAttributesAreAbsorbed() {
+        var planner = aligned([cookie("a", "1")])
+        let written = cookie("a", "2")
+        XCTAssertEqual(planner.plan(native: [written], web: [cookie("a", "1")], now: now), HybridWebCookieSyncPlan(toWeb: [written]))
+
+        // The store kept the value but changed other attributes: taken as stored, nothing flows back.
+        let rewritten = cookie("a", "2", sameSite: .strict)
+        XCTAssertEqual(planner.recordObserved(native: [written], web: [rewritten], now: now), [])
+        XCTAssertEqual(planner.plan(native: [written], web: [rewritten], now: now), .empty)
+    }
+
+    func testEmptyRoundNeedsNoRecordObserved() {
+        var planner = aligned([cookie("a", "1")])
+        XCTAssertEqual(planner.plan(native: [cookie("a", "1")], web: [cookie("a", "1")], now: now), .empty)
+        // The sync skips the re-read after an empty plan; the next round still sees every change.
+        XCTAssertEqual(
+            planner.plan(native: [cookie("a", "1")], web: [cookie("a", "1"), cookie("b", "1")], now: now),
+            HybridWebCookieSyncPlan(toNative: [cookie("b", "1")])
+        )
     }
 
     func testExpiredCookieCountsAsDeleted() {
