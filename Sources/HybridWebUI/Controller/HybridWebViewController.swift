@@ -10,6 +10,14 @@ import UIKit
 /// for simple hosts, samples and debugging tools.
 ///
 /// The controller loads its session when its view loads and closes it when it is popped or dismissed.
+///
+/// It is also the default `HybridWebPopupPresenting` of its session: when its view loads it becomes the
+/// session's `HybridWebSession/popupPresenter`, unless the host set one before. With
+/// `HybridWebNewWindowBehavior/popup`, each window the page opens is shown in a new controller inside a
+/// `UINavigationController`, presented as a page sheet from the topmost view controller above this one.
+/// The sheet's close button and swiping it down close the popup, as `HybridWebSession/close()` does.
+/// A popup's own controller never loads its session (WebKit loads the popup's page) and leaves closing on
+/// `window.close()` to its presenter. Popups do not present further popups: windows they open load in place.
 @MainActor
 public final class HybridWebViewController: UIViewController {
     public let session: HybridWebSession
@@ -17,10 +25,17 @@ public final class HybridWebViewController: UIViewController {
     public let progressBar = HybridWebProgressBar()
     public let failureView = HybridWebPageStateView()
     public let dialogPresenter: HybridWebSystemDialogPresenter
-    public private(set) lazy var navigationItemCoordinator = HybridWebNavigationItemCoordinator(
-        viewController: self,
-        session: session
-    )
+    public private(set) lazy var navigationItemCoordinator: HybridWebNavigationItemCoordinator = {
+        // A popup's controller shows its own close button and the page's title or host.
+        let coordinator = HybridWebNavigationItemCoordinator(
+            viewController: self,
+            session: session,
+            itemProvider: nil,
+            managesBarButtonItems: !session.isPopup
+        )
+        coordinator.updatesTitle = !session.isPopup
+        return coordinator
+    }()
 
     /// Whether a bottom toolbar with back, forward, reload, share and open-in-browser is shown.
     /// Set before the view loads.
@@ -33,6 +48,8 @@ public final class HybridWebViewController: UIViewController {
     private var toolbar: HybridWebBrowserToolbar?
     private var downloadHandler: HybridWebFilePreviewDownloadHandler?
     private var subscriptions: Set<AnyCancellable> = []
+    /// The containers of popups this controller presented, to dismiss the right one.
+    private var popupContainers: [PresentedPopup] = []
 
     /// Creates a controller for an existing session.
     public init(session: HybridWebSession) {
@@ -65,6 +82,13 @@ public final class HybridWebViewController: UIViewController {
             downloadHandler = handler
             session.downloadHandler = handler
         }
+        if session.isPopup {
+            navigationItem.leftBarButtonItems = [
+                UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closePopupTapped)),
+            ]
+        } else if session.popupPresenter == nil {
+            session.popupPresenter = self
+        }
         progressBar.session = session
         failureView.onRetry = { [weak self] in self?.session.reload() }
         _ = navigationItemCoordinator
@@ -73,17 +97,18 @@ public final class HybridWebViewController: UIViewController {
                 MainActor.assumeIsolated { self?.render(state) }
             }
             .store(in: &subscriptions)
-        // `window.close()` and bridge close requests leave the container like the close button.
+        // `window.close()` and bridge close requests leave the container like the close button. A popup's
+        // presenter removes it instead, so its controller ignores them.
         session.activityPublisher
             .sink { [weak self] activity in
                 MainActor.assumeIsolated {
-                    if activity == .closeRequested {
-                        self?.navigationItemCoordinator.performClose()
-                    }
+                    guard let self, activity == .closeRequested, !self.session.isPopup else { return }
+                    self.navigationItemCoordinator.performClose()
                 }
             }
             .store(in: &subscriptions)
-        if session.state.phase == .idle {
+        // WebKit loads a popup's page itself; loading the content source would request it again.
+        if session.state.phase == .idle, !session.isPopup {
             session.load()
         }
     }
@@ -152,7 +177,18 @@ public final class HybridWebViewController: UIViewController {
         present(activity, animated: true)
     }
 
+    /// Closes the popup, then leaves its container, as a user who closes the window expects.
+    @objc private func closePopupTapped() {
+        session.close()
+        navigationItemCoordinator.performClose()
+    }
+
     private func render(_ state: HybridWebState) {
+        if session.isPopup {
+            // A popup shows another site's page: its title, or the host while it has none.
+            let pageTitle = state.pageTitle.flatMap { $0.isEmpty ? nil : $0 }
+            navigationItem.title = pageTitle ?? state.url?.host
+        }
         if case .failed(let error) = state.phase, showsFailureView {
             failureView.show(error)
             failureView.isHidden = false
@@ -163,4 +199,45 @@ public final class HybridWebViewController: UIViewController {
             failureView.isHidden = true
         }
     }
+}
+
+// MARK: - HybridWebPopupPresenting
+
+extension HybridWebViewController: HybridWebPopupPresenting {
+    /// Presents `popup` in a new ``HybridWebViewController`` inside a `UINavigationController`, as a page
+    /// sheet from the topmost view controller presented above this one.
+    ///
+    /// If the popup uses this controller's built-in download handler, the popup's controller gets its own,
+    /// because the sheet covers this controller.
+    public func present(popup: HybridWebSession, openedBy opener: HybridWebSession) {
+        if let downloadHandler, popup.downloadHandler === downloadHandler {
+            popup.downloadHandler = nil
+        }
+        let controller = HybridWebViewController(session: popup)
+        let container = UINavigationController(rootViewController: controller)
+        container.modalPresentationStyle = .pageSheet
+        popupContainers.removeAll { $0.popup == nil || $0.container == nil }
+        popupContainers.append(PresentedPopup(popup: popup, container: container))
+        HybridWebAlertPresentation.topmost(from: self).present(container, animated: true)
+    }
+
+    /// Dismisses the sheet that shows `popup`, with anything presented above it. Does nothing when the
+    /// sheet is no longer on screen, for example because the user swiped it down.
+    public func dismiss(popup: HybridWebSession) {
+        guard let index = popupContainers.firstIndex(where: { $0.popup === popup }) else { return }
+        let entry = popupContainers.remove(at: index)
+        guard
+            let container = entry.container,
+            let presenting = container.presentingViewController,
+            !container.isBeingDismissed
+        else { return }
+        presenting.dismiss(animated: true)
+    }
+}
+
+/// A popup and the container that shows it, both held weakly.
+@MainActor
+private struct PresentedPopup {
+    weak var popup: HybridWebSession?
+    weak var container: UIViewController?
 }
