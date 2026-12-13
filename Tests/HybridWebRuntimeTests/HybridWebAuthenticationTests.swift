@@ -3,6 +3,7 @@ import HybridWebCore
 import HybridWebRuntime
 import HybridWebTestSupport
 import Security
+import WebKit
 import XCTest
 
 /// The dispatcher and the built-in handlers, driven with constructed challenges. Server trust
@@ -116,6 +117,31 @@ final class HybridWebAuthenticationTests: RuntimeTestCase {
         let afterClose = await HybridWebAuthenticationDispatcher().respond(to: challenge, in: session)
         XCTAssertEqual(afterClose.disposition, .cancelAuthenticationChallenge)
         XCTAssertEqual(handler.calls, 1)
+    }
+
+    // MARK: - Closed sessions
+
+    func testClosedSessionWebViewCancelsChallengesAndNavigations() throws {
+        let session = try makeSession(pinnedConfiguration())
+        session.authenticationHandler = StubHandler(.useCredential(Self.credential))
+        session.close()
+
+        XCTAssertNil(session.authenticationHandler)
+        let delegate = try XCTUnwrap(session.webView.navigationDelegate, "A closed session's web view keeps a delegate")
+        let answers = Recorder<URLSession.AuthChallengeDisposition>()
+        let challenge = Self.challenge(host: "api.example.com", method: NSURLAuthenticationMethodServerTrust)
+        delegate.webView?(session.webView, didReceive: challenge) { disposition, _ in answers.values.append(disposition) }
+        XCTAssertEqual(answers.values, [.cancelAuthenticationChallenge])
+
+        // WebKit's navigation objects cannot be constructed safely in a test (a bare WKNavigationResponse
+        // crashes when released on iOS 26), so the policy methods are checked for presence here; the
+        // lifecycle tests load a page on a closed session's web view.
+        for selector in [
+            "webView:decidePolicyForNavigationAction:preferences:decisionHandler:",
+            "webView:decidePolicyForNavigationResponse:decisionHandler:",
+        ] {
+            XCTAssertTrue(delegate.responds(to: NSSelectorFromString(selector)), selector)
+        }
     }
 
     // MARK: - HTTP credential handler
@@ -289,6 +315,12 @@ final class HybridWebAuthenticationTests: RuntimeTestCase {
         }
         return trust
     }
+}
+
+/// Collects the answers of completion handlers.
+@MainActor
+final class Recorder<Value> {
+    var values: [Value] = []
 }
 
 final class TestChallengeSender: NSObject, URLAuthenticationChallengeSender {

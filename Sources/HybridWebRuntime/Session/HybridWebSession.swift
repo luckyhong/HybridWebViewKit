@@ -50,7 +50,8 @@ public final class HybridWebSession {
     /// public key pin checks, which apply either way.
     ///
     /// Unlike the presenter and handlers above, the session retains this handler, so an authentication
-    /// policy cannot silently disappear. Do not retain the session from the handler.
+    /// policy cannot silently disappear. Do not retain the session from the handler. ``close()`` sets it
+    /// to `nil`: a closed session cancels every challenge.
     public var authenticationHandler: (any HybridWebAuthenticationChallengeHandling)?
 
     let policyChain: HybridWebNavigationPolicyChain
@@ -58,6 +59,8 @@ public final class HybridWebSession {
     private let stateSubject: CurrentValueSubject<HybridWebState, Never>
     let activitySubject = PassthroughSubject<HybridWebSessionActivity, Never>()
     private let navigationCoordinator: HybridWebNavigationCoordinator
+    /// Replaces the navigation coordinator when the session closes; see ``close()``.
+    private var closedSessionDelegate: HybridWebClosedSessionDelegate?
     private let uiCoordinator: HybridWebUIDelegateCoordinator
     let downloadCoordinator: HybridWebDownloadCoordinator
     private var observer: HybridWebWebViewObserver?
@@ -247,6 +250,10 @@ public final class HybridWebSession {
 
     /// Stops everything, answers pending dialogs, cancels downloads and detaches from the web view.
     /// Idempotent. The web view stays in whatever view hierarchy the host put it in.
+    ///
+    /// From then on, for as long as the session exists, the web view cancels every navigation and every
+    /// authentication challenge, so a load started on it later cannot skip the session's public key pins.
+    /// The session also releases its ``authenticationHandler``.
     public func close() {
         guard !isClosed else { return }
         contentLoadTask?.cancel()
@@ -262,8 +269,11 @@ public final class HybridWebSession {
         for plugin in plugins {
             plugin.didDetach(from: self)
         }
-        webView.navigationDelegate = nil
+        let closedSessionDelegate = HybridWebClosedSessionDelegate()
+        self.closedSessionDelegate = closedSessionDelegate
+        webView.navigationDelegate = closedSessionDelegate
         webView.uiDelegate = nil
+        authenticationHandler = nil
         webView.configuration.userContentController.removeAllUserScripts()
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
         state.phase = .closed

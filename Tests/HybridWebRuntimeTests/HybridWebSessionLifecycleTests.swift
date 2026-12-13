@@ -151,6 +151,20 @@ final class HybridWebSessionLifecycleTests: RuntimeTestCase {
         XCTAssertEqual(sink.events.filter { $0 == .sessionClosed }.count, 1)
     }
 
+    func testClosedSessionRefusesLoadsStartedOnItsWebView() async throws {
+        server.route("/after", response: .html("<p>after</p>"))
+        let session = try makeSession(browserConfiguration("/after"))
+        session.close()
+
+        session.webView.load(URLRequest(url: server.url("/after")))
+        for _ in 0..<100 where session.webView.isLoading {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(requestedPaths().isEmpty)
+        XCTAssertEqual(session.state.phase, .closed)
+    }
+
     func testSessionIsReleasedAfterClose() async throws {
         server.route("/page", response: .html("<p>page</p>"))
         weak var weakSession: HybridWebSession?

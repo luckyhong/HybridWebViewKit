@@ -94,7 +94,9 @@ changes go through WebKit, so HTTP headers and JavaScript agree.
 Authentication challenges of the web view and its downloads go through one dispatcher; see
 <doc:Authentication>. Public key pins in ``HybridWebNavigationConfiguration/publicKeyPins`` are checked
 before your ``HybridWebSession/authenticationHandler`` is asked. A failed pin check cancels the connection
-and records ``HybridWebEvent/publicKeyPinMismatch(host:reason:)``; no host handler can overrule it.
+and records ``HybridWebEvent/publicKeyPinMismatch(host:reason:)``; no host handler can overrule it. After
+``HybridWebSession/close()`` the web view cancels every navigation and authentication challenge for as long
+as the session exists, so it cannot be used to reach a pinned host without the check.
 
 Because web views on one data store share TLS connections, a session with pins needs a data store of its
 own (``HybridWebDataStorePolicy/nonPersistent`` or ``HybridWebDataStorePolicy/identified(_:)``), and an

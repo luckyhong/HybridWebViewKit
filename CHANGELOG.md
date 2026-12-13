@@ -25,6 +25,10 @@ All notable changes to this package are documented here. The project follows
 - Documentation: the Authentication Challenges article.
 
 ### Changed
+- After `HybridWebSession.close()`, the web view keeps an internal navigation delegate that cancels every
+  navigation action, navigation response and authentication challenge for as long as the session exists.
+  Before, the closed session removed its navigation delegate, so a load started on the web view afterwards
+  ran unchecked. `close()` also sets `authenticationHandler` to `nil`.
 - Source-breaking for exhaustive `switch` statements: new cases `HybridWebEvent.publicKeyPinMismatch(host:reason:)`,
   `HybridWebConfigurationError.invalidPublicKeyPin(_:)`, `.publicKeyPinsRequireIsolatedDataStore` and
   `.conflictingPublicKeyPins`.

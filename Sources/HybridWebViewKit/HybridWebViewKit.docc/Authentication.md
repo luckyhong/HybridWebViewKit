@@ -13,8 +13,12 @@ By default nothing changes compared with a plain `WKWebView`: without public key
 
 ### Order of decisions
 
-1. **Closed session.** A challenge that arrives after ``HybridWebSession/close()``, or whose answer is
-   still pending when the session closes, is cancelled.
+1. **Closed session.** A challenge whose answer is still pending when ``HybridWebSession/close()`` runs
+   is cancelled. After closing, the session leaves an internal navigation delegate on its web view that
+   cancels every navigation action, navigation response and authentication challenge, so a load started
+   on the web view later cannot skip your pins. That delegate lives as long as the session: if you keep
+   the web view, keep the session too. Downloads are cancelled when the session closes, and a challenge
+   that still reaches one of them is cancelled.
 2. **Public key pins.** A server trust challenge for a host listed in
    ``HybridWebNavigationConfiguration/publicKeyPins`` is evaluated by the system first, and then the
    certificate chain must contain a pinned key. If either check fails, the connection is cancelled and the
