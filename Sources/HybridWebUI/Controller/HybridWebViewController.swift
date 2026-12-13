@@ -48,8 +48,8 @@ public final class HybridWebViewController: UIViewController {
     private var toolbar: HybridWebBrowserToolbar?
     private var downloadHandler: HybridWebFilePreviewDownloadHandler?
     private var subscriptions: Set<AnyCancellable> = []
-    /// The containers of popups this controller presented, to dismiss the right one.
-    private var popupContainers: [PresentedPopup] = []
+    /// The popups this controller presented and their containers, to dismiss the right one.
+    private(set) var presentedPopups: [PresentedPopup] = []
 
     /// Creates a controller for an existing session.
     public init(session: HybridWebSession) {
@@ -216,18 +216,40 @@ extension HybridWebViewController: HybridWebPopupPresenting {
         let controller = HybridWebViewController(session: popup)
         let container = UINavigationController(rootViewController: controller)
         container.modalPresentationStyle = .pageSheet
-        popupContainers.removeAll { $0.popup == nil || $0.container == nil }
-        popupContainers.append(PresentedPopup(popup: popup, container: container))
-        HybridWebAlertPresentation.topmost(from: self).present(container, animated: true)
+        presentedPopups.removeAll { $0.popup == nil || $0.container == nil }
+        let record = PresentedPopup(popup: popup, container: container)
+        presentedPopups.append(record)
+        HybridWebAlertPresentation.topmost(from: self).present(container, animated: true) { [weak self] in
+            self?.popupPresentationDidFinish(record)
+        }
     }
 
     /// Dismisses the sheet that shows `popup`, with anything presented above it. Does nothing when the
     /// sheet is no longer on screen, for example because the user swiped it down.
+    ///
+    /// UIKit ignores a dismissal while the sheet is still being presented, which happens when a popup
+    /// closes itself right after it opens. The dismissal then waits until the presentation finishes.
     public func dismiss(popup: HybridWebSession) {
-        guard let index = popupContainers.firstIndex(where: { $0.popup === popup }) else { return }
-        let entry = popupContainers.remove(at: index)
+        guard let record = presentedPopups.first(where: { $0.popup === popup }) else { return }
+        guard record.isPresented else {
+            record.dismissesWhenPresented = true
+            return
+        }
+        dismissContainer(of: record)
+    }
+
+    /// Called when UIKit finished presenting a popup's sheet; carries out a dismissal requested meanwhile.
+    func popupPresentationDidFinish(_ record: PresentedPopup) {
+        record.isPresented = true
+        if record.dismissesWhenPresented {
+            dismissContainer(of: record)
+        }
+    }
+
+    private func dismissContainer(of record: PresentedPopup) {
+        presentedPopups.removeAll { $0 === record }
         guard
-            let container = entry.container,
+            let container = record.container,
             let presenting = container.presentingViewController,
             !container.isBeingDismissed
         else { return }
@@ -235,9 +257,18 @@ extension HybridWebViewController: HybridWebPopupPresenting {
     }
 }
 
-/// A popup and the container that shows it, both held weakly.
+/// A popup and the container that shows it, both held weakly, and the state of its presentation.
 @MainActor
-private struct PresentedPopup {
+final class PresentedPopup {
     weak var popup: HybridWebSession?
     weak var container: UIViewController?
+    /// Whether UIKit finished presenting the container.
+    var isPresented = false
+    /// Whether the popup ended before the presentation finished, so the container is dismissed then.
+    var dismissesWhenPresented = false
+
+    init(popup: HybridWebSession, container: UIViewController) {
+        self.popup = popup
+        self.container = container
+    }
 }

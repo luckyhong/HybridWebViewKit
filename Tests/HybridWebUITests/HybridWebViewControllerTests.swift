@@ -336,6 +336,40 @@ final class HybridWebViewControllerTests: XCTestCase {
         XCTAssertTrue(fixture.controller.session.popups.isEmpty)
     }
 
+    func testPopupClosingDuringPresentationIsDismissedWhenPresentationFinishes() async throws {
+        // Without a host app the sheet's presentation never finishes, the state of a popup that closes
+        // itself right after it opens. UIKit would ignore a dismissal now, so it must wait.
+        let fixture = try await openPopupFromController()
+        XCTAssertTrue(fixture.container.isBeingPresented)
+        let record = try XCTUnwrap(fixture.controller.presentedPopups.first)
+        XCTAssertFalse(record.isPresented)
+
+        try await click("close", in: fixture.popup)
+        try await waitUntil("the popup closes") { fixture.popup.state.phase == .closed }
+
+        XCTAssertTrue(record.dismissesWhenPresented, "the dismissal waits for the presentation")
+        XCTAssertTrue(fixture.controller.presentedPopups.first === record, "the record is kept until then")
+        XCTAssertFalse(fixture.container.isBeingDismissed)
+
+        // What UIKit's presentation completion does.
+        fixture.controller.popupPresentationDidFinish(record)
+
+        XCTAssertTrue(record.isPresented)
+        XCTAssertTrue(fixture.controller.presentedPopups.isEmpty)
+    }
+
+    func testPopupClosingAfterPresentationIsDismissedAtOnce() async throws {
+        let fixture = try await openPopupFromController()
+        let record = try XCTUnwrap(fixture.controller.presentedPopups.first)
+        fixture.controller.popupPresentationDidFinish(record)
+
+        try await click("close", in: fixture.popup)
+        try await waitUntil("the popup closes") { fixture.popup.state.phase == .closed }
+
+        XCTAssertFalse(record.dismissesWhenPresented)
+        XCTAssertTrue(fixture.controller.presentedPopups.isEmpty)
+    }
+
     func testDismissIgnoresPopupsItDidNotPresent() async throws {
         let fixture = try await openPopupFromController()
         let (otherOpener, otherPopup) = try await openPopupWithTestPresenter()
