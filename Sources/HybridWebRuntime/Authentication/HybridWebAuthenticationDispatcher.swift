@@ -1,0 +1,112 @@
+import Foundation
+import HybridWebCore
+import Security
+
+/// The outcome of checking a server trust against public key pins.
+package enum HybridWebPinEvaluation: Equatable, Sendable {
+    case passed
+    case failed(HybridWebPinFailureReason)
+}
+
+/// Answers the authentication challenges of a session's web view and downloads.
+///
+/// 1. A closed session cancels.
+/// 2. A server trust challenge for a pinned host is evaluated first. A failure cancels the challenge
+///    and records ``HybridWebEvent/publicKeyPinMismatch(host:reason:)``; the session's handler is not asked.
+/// 3. Everything else goes to the session's ``HybridWebSession/authenticationHandler``. Without an
+///    answer, a pinned host that passed is trusted and any other challenge gets default handling.
+///
+/// The session is checked again after every suspension, so a session closed meanwhile always cancels.
+@MainActor
+package struct HybridWebAuthenticationDispatcher {
+    /// Checks the challenge's server trust against the pinned hashes. Replaced in tests.
+    package var evaluatePins: @MainActor (URLAuthenticationChallenge, Set<Data>) async -> HybridWebPinEvaluation
+
+    /// A dispatcher that evaluates pins with the system's trust evaluation.
+    package init() {
+        evaluatePins = { challenge, pinnedHashes in
+            // `URLProtectionSpace` is `Sendable`; its trust is read on the evaluation queue.
+            let space = challenge.protectionSpace
+            return await Self.evaluateServerTrust(of: { space.serverTrust }, against: pinnedHashes)
+        }
+    }
+
+    package func respond(
+        to challenge: URLAuthenticationChallenge,
+        in session: HybridWebSession
+    ) async -> HybridWebAuthenticationResponse {
+        guard !session.isClosed else { return .cancel }
+        let space = challenge.protectionSpace
+
+        var passedPins = false
+        if space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+           let pinnedHashes = session.configuration.navigation.pinnedKeyHashes(forHost: space.host) {
+            let evaluation = await evaluatePins(challenge, pinnedHashes)
+            guard !session.isClosed else { return .cancel }
+            if case .failed(let reason) = evaluation {
+                session.record(.publicKeyPinMismatch(host: space.host.lowercased(), reason: reason))
+                return .cancel
+            }
+            passedPins = true
+        }
+
+        let answer = await session.authenticationHandler?.session(session, respondTo: challenge)
+        guard !session.isClosed else { return .cancel }
+        if let answer {
+            return answer
+        }
+        if passedPins {
+            return HybridWebAuthenticationResponse(
+                disposition: .useCredential,
+                credential: space.serverTrust.map { URLCredential(trust: $0) }
+            )
+        }
+        return .performDefaultHandling
+    }
+}
+
+extension HybridWebAuthenticationDispatcher {
+    /// Evaluates a server trust with the system and then looks for a pinned key in its certificate chain.
+    ///
+    /// Everything happens on a private background queue, because evaluation may block on revocation
+    /// checks: `makeTrust` is called there, so the non-`Sendable` `SecTrust` never leaves that queue and
+    /// only the result comes back. Any certificate in the evaluated chain may match (leaf, intermediate
+    /// or anchor). A missing trust or any unreadable certificate fails closed.
+    nonisolated package static func evaluateServerTrust(
+        of makeTrust: @escaping @Sendable () -> SecTrust?,
+        against pinnedHashes: Set<Data>
+    ) async -> HybridWebPinEvaluation {
+        await withCheckedContinuation { continuation in
+            let queue = DispatchQueue(label: "HybridWebViewKit.serverTrustEvaluation", qos: .userInitiated)
+            queue.async {
+                guard let trust = makeTrust() else {
+                    continuation.resume(returning: .failed(.unreadableCertificate))
+                    return
+                }
+                // Must be called on `queue`; the callback runs there exactly once when this succeeds.
+                let status = SecTrustEvaluateAsyncWithError(trust, queue) { trust, isTrusted, _ in
+                    continuation.resume(
+                        returning: isTrusted ? matchChain(of: trust, against: pinnedHashes) : .failed(.untrusted)
+                    )
+                }
+                if status != errSecSuccess {
+                    continuation.resume(returning: .failed(.untrusted))
+                }
+            }
+        }
+    }
+
+    nonisolated private static func matchChain(of trust: SecTrust, against pinnedHashes: Set<Data>) -> HybridWebPinEvaluation {
+        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], !chain.isEmpty else {
+            return .failed(.unreadableCertificate)
+        }
+        var matched = false
+        for certificate in chain {
+            guard let hash = HybridWebPublicKeyHasher.spkiSHA256(of: certificate) else {
+                return .failed(.unreadableCertificate)
+            }
+            matched = matched || pinnedHashes.contains(hash)
+        }
+        return matched ? .passed : .failed(.noMatchingKey)
+    }
+}

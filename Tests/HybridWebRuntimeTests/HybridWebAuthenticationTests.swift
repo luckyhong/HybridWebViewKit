@@ -1,0 +1,323 @@
+import Foundation
+import HybridWebCore
+import HybridWebRuntime
+import HybridWebTestSupport
+import Security
+import XCTest
+
+/// The dispatcher and the built-in handlers, driven with constructed challenges. Server trust
+/// pinning is checked with an injected evaluator; the real evaluator runs against fixture certificates.
+final class HybridWebAuthenticationTests: RuntimeTestCase {
+    // MARK: - Dispatch order
+
+    func testNoHandlerPerformsDefaultHandling() async throws {
+        let session = try makeSession(browserConfiguration("/"))
+
+        let response = await HybridWebAuthenticationDispatcher()
+            .respond(to: Self.challenge(host: "intranet.test", method: NSURLAuthenticationMethodHTTPBasic), in: session)
+
+        XCTAssertEqual(response.disposition, .performDefaultHandling)
+        XCTAssertNil(response.credential)
+    }
+
+    func testChainUsesFirstAnswer() async throws {
+        let session = try makeSession(browserConfiguration("/"))
+        let silent = StubHandler(nil)
+        let cancelling = StubHandler(.cancel)
+        let credential = StubHandler(.useCredential(Self.credential))
+        session.authenticationHandler = HybridWebAuthenticationHandlerChain([silent, cancelling, credential])
+
+        let response = await HybridWebAuthenticationDispatcher()
+            .respond(to: Self.challenge(host: "intranet.test", method: NSURLAuthenticationMethodHTTPBasic), in: session)
+
+        XCTAssertEqual(response.disposition, .cancelAuthenticationChallenge)
+        XCTAssertEqual([silent.calls, cancelling.calls, credential.calls], [1, 1, 0])
+    }
+
+    func testPinFailureCancelsWithoutAskingHandler() async throws {
+        let sink = RecordingObservabilitySink()
+        let session = try makeSession(pinnedConfiguration(observability: sink))
+        let handler = StubHandler(.useCredential(Self.credential))
+        handler.failsWhenCalled = true
+        session.authenticationHandler = handler
+        var dispatcher = HybridWebAuthenticationDispatcher()
+        var evaluatedHashes: [Set<Data>] = []
+        dispatcher.evaluatePins = { _, hashes in
+            evaluatedHashes.append(hashes)
+            return .failed(.noMatchingKey)
+        }
+
+        let challenge = Self.challenge(host: "API.example.com", port: 8443, method: NSURLAuthenticationMethodServerTrust)
+        let response = await dispatcher.respond(to: challenge, in: session)
+
+        XCTAssertEqual(response.disposition, .cancelAuthenticationChallenge)
+        XCTAssertNil(response.credential)
+        XCTAssertEqual(evaluatedHashes, [[Self.pinnedHash]])
+        XCTAssertEqual(sink.events, [.publicKeyPinMismatch(host: "api.example.com", reason: .noMatchingKey)])
+    }
+
+    func testPinPassWithoutHandlerUsesTrust() async throws {
+        let session = try makeSession(pinnedConfiguration())
+        var dispatcher = HybridWebAuthenticationDispatcher()
+        dispatcher.evaluatePins = { _, _ in .passed }
+
+        let challenge = Self.challenge(host: "api.example.com", method: NSURLAuthenticationMethodServerTrust)
+        let response = await dispatcher.respond(to: challenge, in: session)
+
+        // A constructed protection space has no server trust, so there is no credential to check.
+        XCTAssertEqual(response.disposition, .useCredential)
+    }
+
+    func testPinPassStillAsksHandler() async throws {
+        let session = try makeSession(pinnedConfiguration())
+        let handler = StubHandler(.rejectProtectionSpace)
+        session.authenticationHandler = handler
+        var dispatcher = HybridWebAuthenticationDispatcher()
+        dispatcher.evaluatePins = { _, _ in .passed }
+
+        let challenge = Self.challenge(host: "api.example.com", method: NSURLAuthenticationMethodServerTrust)
+        let response = await dispatcher.respond(to: challenge, in: session)
+
+        XCTAssertEqual(response.disposition, .rejectProtectionSpace)
+        XCTAssertEqual(handler.calls, 1)
+    }
+
+    func testUnpinnedHostGoesToHandler() async throws {
+        let session = try makeSession(pinnedConfiguration())
+        session.authenticationHandler = StubHandler(.rejectProtectionSpace)
+        var dispatcher = HybridWebAuthenticationDispatcher()
+        dispatcher.evaluatePins = { _, _ in
+            XCTFail("An unpinned host must not be evaluated against pins")
+            return .failed(.noMatchingKey)
+        }
+
+        let challenge = Self.challenge(host: "other.com", method: NSURLAuthenticationMethodServerTrust)
+        let response = await dispatcher.respond(to: challenge, in: session)
+
+        XCTAssertEqual(response.disposition, .rejectProtectionSpace)
+    }
+
+    func testClosedSessionCancels() async throws {
+        let session = try makeSession(browserConfiguration("/"))
+        let handler = StubHandler(.useCredential(Self.credential))
+        handler.onCall = { session in
+            await Task.yield()
+            session.close()
+        }
+        session.authenticationHandler = handler
+
+        let challenge = Self.challenge(host: "intranet.test", method: NSURLAuthenticationMethodHTTPBasic)
+        let response = await HybridWebAuthenticationDispatcher().respond(to: challenge, in: session)
+
+        XCTAssertEqual(response.disposition, .cancelAuthenticationChallenge)
+        XCTAssertNil(response.credential)
+        XCTAssertEqual(handler.calls, 1)
+
+        let afterClose = await HybridWebAuthenticationDispatcher().respond(to: challenge, in: session)
+        XCTAssertEqual(afterClose.disposition, .cancelAuthenticationChallenge)
+        XCTAssertEqual(handler.calls, 1)
+    }
+
+    // MARK: - HTTP credential handler
+
+    func testCredentialHandlerAnswersOnlyFirstAttempt() async throws {
+        let session = try makeSession(browserConfiguration("/"))
+        let handler = HybridWebHTTPCredentialHandler(credentials: ["intranet.test": Self.credential])
+
+        let first = await handler.session(
+            session,
+            respondTo: Self.challenge(host: "Intranet.test", method: NSURLAuthenticationMethodHTTPBasic)
+        )
+        XCTAssertEqual(first?.disposition, .useCredential)
+        XCTAssertIdentical(first?.credential, Self.credential)
+
+        let retry = await handler.session(
+            session,
+            respondTo: Self.challenge(host: "Intranet.test", method: NSURLAuthenticationMethodHTTPBasic, previousFailureCount: 1)
+        )
+        XCTAssertNil(retry)
+    }
+
+    func testCredentialHandlerMatchesKeysCaseInsensitively() async throws {
+        let session = try makeSession(browserConfiguration("/"))
+        let handler = HybridWebHTTPCredentialHandler(credentials: ["Intranet.TEST": Self.credential])
+
+        let response = await handler.session(
+            session,
+            respondTo: Self.challenge(host: "intranet.test", port: 8443, method: NSURLAuthenticationMethodHTTPDigest)
+        )
+
+        XCTAssertEqual(response?.disposition, .useCredential)
+        let unknown = await handler.session(
+            session,
+            respondTo: Self.challenge(host: "other.test", method: NSURLAuthenticationMethodHTTPBasic)
+        )
+        XCTAssertNil(unknown)
+    }
+
+    func testCredentialHandlerRefusesInsecureTransport() async throws {
+        let session = try makeSession(browserConfiguration("/"))
+        let challenge = Self.challenge(
+            host: "intranet.test",
+            port: 80,
+            protocol: "http",
+            method: NSURLAuthenticationMethodHTTPBasic
+        )
+
+        let strict = HybridWebHTTPCredentialHandler(credentials: ["intranet.test": Self.credential])
+        let refused = await strict.session(session, respondTo: challenge)
+        XCTAssertNil(refused)
+
+        let lenient = HybridWebHTTPCredentialHandler(
+            credentials: ["intranet.test": Self.credential],
+            allowsInsecureTransport: true
+        )
+        let allowed = await lenient.session(session, respondTo: challenge)
+        XCTAssertEqual(allowed?.disposition, .useCredential)
+        XCTAssertIdentical(allowed?.credential, Self.credential)
+    }
+
+    func testCredentialHandlerIgnoresServerTrust() async throws {
+        let session = try makeSession(browserConfiguration("/"))
+        let handler = HybridWebHTTPCredentialHandler(credentials: ["intranet.test": Self.credential])
+
+        let response = await handler.session(
+            session,
+            respondTo: Self.challenge(host: "intranet.test", method: NSURLAuthenticationMethodServerTrust)
+        )
+
+        XCTAssertNil(response)
+    }
+
+    // MARK: - Real server trust evaluation
+
+    func testTrustEvaluationPassesWhenTrustedChainHasPinnedKey() async throws {
+        let fixture = HybridWebPublicKeyHasherTests.fixtures[0]
+        let der = try XCTUnwrap(HybridWebPublicKeyHasherTests.decode(fixture.der))
+        let pin = try XCTUnwrap(Data(base64Encoded: fixture.spkiSHA256))
+
+        let evaluation = await HybridWebAuthenticationDispatcher.evaluateServerTrust(
+            of: { Self.makeTrust(certificateDER: der, anchored: true) },
+            against: [pin]
+        )
+
+        XCTAssertEqual(evaluation, .passed)
+    }
+
+    func testTrustEvaluationRejectsTrustedChainWithoutPinnedKey() async throws {
+        let der = try XCTUnwrap(HybridWebPublicKeyHasherTests.decode(HybridWebPublicKeyHasherTests.fixtures[0].der))
+
+        let evaluation = await HybridWebAuthenticationDispatcher.evaluateServerTrust(
+            of: { Self.makeTrust(certificateDER: der, anchored: true) },
+            against: [Self.pinnedHash]
+        )
+
+        XCTAssertEqual(evaluation, .failed(.noMatchingKey))
+    }
+
+    func testTrustEvaluationRejectsUntrustedChainEvenWithPinnedKey() async throws {
+        let fixture = HybridWebPublicKeyHasherTests.fixtures[0]
+        let der = try XCTUnwrap(HybridWebPublicKeyHasherTests.decode(fixture.der))
+        let pin = try XCTUnwrap(Data(base64Encoded: fixture.spkiSHA256))
+
+        let evaluation = await HybridWebAuthenticationDispatcher.evaluateServerTrust(
+            of: { Self.makeTrust(certificateDER: der, anchored: false) },
+            against: [pin]
+        )
+
+        XCTAssertEqual(evaluation, .failed(.untrusted))
+    }
+
+    func testTrustEvaluationWithoutTrustIsUnreadable() async {
+        let evaluation = await HybridWebAuthenticationDispatcher.evaluateServerTrust(of: { nil }, against: [Self.pinnedHash])
+
+        XCTAssertEqual(evaluation, .failed(.unreadableCertificate))
+    }
+
+    // MARK: - Helpers
+
+    private static let pinnedHash = Data(repeating: 0xAB, count: 32)
+    private static let credential = URLCredential(user: "user", password: "secret", persistence: .forSession)
+
+    private func pinnedConfiguration(
+        observability: (any HybridWebObservabilitySink)? = nil
+    ) -> HybridWebSessionConfiguration {
+        var configuration = browserConfiguration("/")
+        configuration.dataStore = .nonPersistent
+        configuration.observability = observability
+        configuration.navigation.publicKeyPins = [
+            HybridWebPublicKeyPin(host: "api.example.com", sha256Base64: [Self.pinnedHash.base64EncodedString()]),
+        ]
+        return configuration
+    }
+
+    private static func challenge(
+        host: String,
+        port: Int = 443,
+        protocol scheme: String = "https",
+        method: String,
+        previousFailureCount: Int = 0
+    ) -> URLAuthenticationChallenge {
+        URLAuthenticationChallenge(
+            protectionSpace: URLProtectionSpace(
+                host: host,
+                port: port,
+                protocol: scheme,
+                realm: nil,
+                authenticationMethod: method
+            ),
+            proposedCredential: nil,
+            previousFailureCount: previousFailureCount,
+            failureResponse: nil,
+            error: nil,
+            sender: TestChallengeSender()
+        )
+    }
+
+    /// A trust for a self-signed fixture certificate under the basic X.509 policy, optionally
+    /// anchored to itself. Built on the evaluator's queue, which must not be the main queue.
+    private nonisolated static func makeTrust(certificateDER der: Data, anchored: Bool) -> SecTrust? {
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        guard let certificate = SecCertificateCreateWithData(nil, der as CFData) else { return nil }
+        var trust: SecTrust?
+        guard SecTrustCreateWithCertificates(certificate, SecPolicyCreateBasicX509(), &trust) == errSecSuccess,
+              let trust
+        else { return nil }
+        SecTrustSetNetworkFetchAllowed(trust, false)
+        if anchored {
+            SecTrustSetAnchorCertificates(trust, [certificate] as CFArray)
+        }
+        return trust
+    }
+}
+
+final class TestChallengeSender: NSObject, URLAuthenticationChallengeSender {
+    func use(_ credential: URLCredential, for challenge: URLAuthenticationChallenge) {}
+    func continueWithoutCredential(for challenge: URLAuthenticationChallenge) {}
+    func cancel(_ challenge: URLAuthenticationChallenge) {}
+}
+
+/// Answers with a fixed response and counts calls.
+@MainActor
+private final class StubHandler: HybridWebAuthenticationChallengeHandling {
+    let response: HybridWebAuthenticationResponse?
+    private(set) var calls = 0
+    var failsWhenCalled = false
+    var onCall: ((HybridWebSession) async -> Void)?
+
+    init(_ response: HybridWebAuthenticationResponse?) {
+        self.response = response
+    }
+
+    func session(
+        _ session: HybridWebSession,
+        respondTo challenge: URLAuthenticationChallenge
+    ) async -> HybridWebAuthenticationResponse? {
+        calls += 1
+        if failsWhenCalled {
+            XCTFail("The handler must not be asked")
+        }
+        await onCall?(session)
+        return response
+    }
+}

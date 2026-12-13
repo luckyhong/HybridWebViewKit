@@ -24,6 +24,8 @@ public struct HybridWebPublicKeyPin: Sendable, Hashable {
     }
 
     /// Whether this pin applies to `host`. Both sides are compared lower-cased.
+    ///
+    /// The argument is a bare host name without a port, such as `URLProtectionSpace.host`.
     public func matches(host candidate: String) -> Bool {
         let candidate = candidate.lowercased()
         let pinned = host.lowercased()

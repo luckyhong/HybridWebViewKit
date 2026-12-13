@@ -15,13 +15,13 @@ import XCTest
 /// `spkiSHA256` is
 /// `openssl x509 -in c.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`.
 final class HybridWebPublicKeyHasherTests: XCTestCase {
-    private struct Fixture {
+    struct Fixture {
         let name: String
         let der: String
         let spkiSHA256: String
     }
 
-    private static let fixtures: [Fixture] = [
+    static let fixtures: [Fixture] = [
         Fixture(
             name: "rsa2048",
             der: """
@@ -84,7 +84,7 @@ final class HybridWebPublicKeyHasherTests: XCTestCase {
         ),
     ]
 
-    private static func decode(_ base64: String) -> Data? {
+    static func decode(_ base64: String) -> Data? {
         Data(base64Encoded: base64, options: .ignoreUnknownCharacters)
     }
 

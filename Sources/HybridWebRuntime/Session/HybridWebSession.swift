@@ -8,7 +8,8 @@ import WebKit
 /// A session owns its `WKWebView`. Embed ``webView`` directly or through the UI module, call
 /// ``load()`` once, and call ``close()`` when the page goes away; a closed session cannot be reused.
 ///
-/// The session never retains its host: dialog presenter, router and download handler are weak.
+/// The session never retains its host: dialog presenter, router and download handler are weak. The
+/// ``authenticationHandler`` is the exception.
 @MainActor
 public final class HybridWebSession {
     /// Identifies the session in diagnostics.
@@ -45,6 +46,12 @@ public final class HybridWebSession {
     public weak var downloadHandler: (any HybridWebDownloadHandling)?
     /// Opens URLs for `HybridWebNavigationDecision/openExternally(_:)`.
     public var externalURLOpener: any HybridWebExternalURLOpening = HybridWebSystemURLOpener()
+    /// Answers authentication challenges. Without one, challenges get default handling, except
+    /// public key pin checks, which apply either way.
+    ///
+    /// Unlike the presenter and handlers above, the session retains this handler, so an authentication
+    /// policy cannot silently disappear. Do not retain the session from the handler.
+    public var authenticationHandler: (any HybridWebAuthenticationChallengeHandling)?
 
     let policyChain: HybridWebNavigationPolicyChain
     private let titleResolver: HybridWebTitleResolver
