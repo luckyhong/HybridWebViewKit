@@ -63,7 +63,9 @@ opens becomes a child ``HybridWebSession``, shown by a ``HybridWebPopupPresentin
   the same rules, including the redirects of each navigation. If its first real navigation, or a redirect
   of it, is refused before a page was committed, the session closes the popup instead of showing an empty
   window; a `.route` or `.openExternally` hand-off still happens first. Once the popup shows a page, a
-  refused navigation leaves it on that page.
+  refused navigation leaves it on that page. A popup that has only ever shown `about:blank`, even with
+  content the opener wrote into it with `document.write`, has not shown a page yet, so a later refused
+  navigation still ends it.
 - **The opener's trusted origins.** In a hybrid opener, a window request is judged like a main-frame
   navigation. With ``HybridWebNavigationConfiguration/untrustedNavigationInHybridMode`` set to
   ``HybridWebUntrustedNavigationBehavior/cancel`` or ``HybridWebUntrustedNavigationBehavior/openExternally``,
