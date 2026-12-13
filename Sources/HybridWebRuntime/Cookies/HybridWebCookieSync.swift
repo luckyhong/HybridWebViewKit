@@ -13,16 +13,23 @@ import HybridWebCore
 /// ```
 ///
 /// - Only cookies whose domain matches one of `domains` are read, written or deleted, on either side.
-/// - HTTP-only cookies are left alone on both sides unless `includesHTTPOnlyCookies` is `true`.
+/// - HTTP-only cookies are left alone on both sides unless `includesHTTPOnlyCookies` is `true`. Without
+///   that option, a cookie is also never written over, or deleted in place of, an HTTP-only cookie with
+///   the same name, domain and path.
 /// - ``start()`` first copies native cookies the web side lacks or holds differently, then web cookies
 ///   the native side lacks. After that, additions, changes and deletions on one side are copied to the
 ///   other; an expired cookie counts as deleted. When both sides changed the same cookie, the native value
 ///   wins. Native changes are noticed through `NSHTTPCookieManagerCookiesChanged`, web changes through
 ///   WebKit's cookie store observer and, because that observer does not report every change, on every
 ///   main-frame commit.
-/// - A cookie the other side does not store is recorded once as
-///   `HybridWebEvent.cookieSyncRejected(name:domain:)`, without its value, and not written to that side
-///   again. A cookie the other side stores with another value is taken as it was stored.
+/// - On the iOS 18.3 and 26.0 simulators, WebKit's observer reported no changes for `.nonPersistent` or
+///   `.identified` data stores (not verified on devices). With such a store, a cookie the page sets without
+///   a main-frame commit, for example with `fetch`, reaches the app only at the next commit or the next
+///   change on the app's side.
+/// - A cookie the other side does not store is recorded once per value as
+///   `HybridWebEvent.cookieSyncRejected(name:domain:)`, without its value, and that value is not written to
+///   that side again. A cookie the other side stores with other attributes is taken as it was stored; one
+///   that side holds with another value by the time the round checks counts as a change made there.
 /// - Synchronization stops when you call ``stop()``, when the session closes, or when this object is
 ///   released. A stopped sync cannot be started again; create a new one.
 ///
@@ -54,7 +61,8 @@ public final class HybridWebCookieSync {
     /// - Parameters:
     ///   - session: The session whose website data store is synchronized. Not retained.
     ///   - nativeStorage: The app-side cookie storage.
-    ///   - domains: The cookie domains to synchronize. Must not be empty.
+    ///   - domains: The cookie domains to synchronize. Must not be empty, and no domain may be empty once
+    ///     a leading dot is removed.
     ///   - direction: Which way changes flow.
     ///   - includesHTTPOnlyCookies: Whether HTTP-only cookies are synchronized as well.
     public init(
@@ -66,6 +74,9 @@ public final class HybridWebCookieSync {
     ) {
         if domains.isEmpty {
             preconditionFailure("HybridWebCookieSync needs at least one domain to synchronize.")
+        }
+        if domains.contains(where: \.isEmpty) {
+            preconditionFailure("HybridWebCookieSync needs non-empty cookie domains.")
         }
         self.session = session
         self.nativeStorage = nativeStorage
@@ -99,7 +110,8 @@ public final class HybridWebCookieSync {
 
     /// Aligns both sides once, then keeps them aligned. Returns after the initial alignment.
     ///
-    /// Does nothing when the sync already started or stopped, or when the session is closed.
+    /// Does nothing when the sync already started or stopped, or when the session is closed. A second call
+    /// while the first is still aligning returns at once, without waiting for that alignment.
     public func start() async {
         guard phase == .idle else { return }
         guard let session, session.state.phase != .closed else {
@@ -124,7 +136,10 @@ public final class HybridWebCookieSync {
         await alignUntilSettled()
     }
 
-    /// Stops synchronizing. No cookie is written or deleted afterwards. Idempotent.
+    /// Stops synchronizing. Idempotent.
+    ///
+    /// No new write or deletion starts afterwards; one already in progress, such as a deletion from the web
+    /// view's cookie store, may still complete.
     public func stop() {
         guard phase != .stopped else { return }
         phase = .stopped
@@ -184,6 +199,9 @@ public final class HybridWebCookieSync {
             ? planner.plan(native: native, web: web, now: Date())
             : planner.initialPlan(native: native, web: web, now: Date())
         hasAligned = true
+        // Nothing written, so nothing to check: refusals and rewrites concern written keys only, and the
+        // planner already expects each side to hold what was just read.
+        guard !plan.isEmpty else { return }
         await apply(plan, to: session)
         guard phase == .running else { return }
         let (nativeAfter, webAfter) = await currentCookies(of: session)
