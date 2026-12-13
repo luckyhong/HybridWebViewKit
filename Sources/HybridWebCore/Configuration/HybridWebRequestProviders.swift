@@ -27,7 +27,8 @@ public protocol HybridWebCookieProviding: Sendable {
 public struct HybridWebCookie: Sendable, Hashable {
     public var name: String
     public var value: String
-    /// Domain the cookie applies to. A leading dot includes subdomains.
+    /// Domain the cookie applies to. Without a leading dot the cookie applies to that host only; with a
+    /// leading dot it applies to the domain and its subdomains.
     public var domain: String
     public var path: String
     public var expiresAt: Date?
@@ -78,19 +79,30 @@ public struct HybridWebCookie: Sendable, Hashable {
 
     /// Whether a request to `url` would carry this cookie.
     ///
-    /// The domain matches the URL host itself or any subdomain of it (RFC 6265 section 5.1.3, with a
-    /// leading dot ignored and case folded), the path matches on a segment boundary (section 5.1.4),
-    /// and a secure cookie applies to `https` only. Expiry is not considered.
+    /// A domain without a leading dot matches only the URL host itself; with a leading dot it matches that
+    /// domain and its subdomains (RFC 6265 host-only and domain cookies, section 5.1.3, with case folded).
+    /// The path matches the URL's percent-encoded path on a segment boundary (section 5.1.4), and a secure
+    /// cookie applies to `https` only. Expiry is not considered.
     public func isApplicable(to url: URL) -> Bool {
         guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
         if isSecure, url.scheme?.lowercased() != "https" { return false }
         let cookieDomain = Self.normalizedDomain(domain)
-        guard host == cookieDomain || host.hasSuffix("." + cookieDomain) else { return false }
-        let requestPath = url.path.isEmpty ? "/" : url.path
-        let cookiePath = path.isEmpty ? "/" : path
+        let includesSubdomains = domain.hasPrefix(".")
+        guard host == cookieDomain || (includesSubdomains && host.hasSuffix("." + cookieDomain)) else { return false }
+        return Self.pathMatches(cookiePath: path, url: url)
+    }
+
+    /// RFC 6265 section 5.1.4, on the URL's path as sent (percent-encoded, trailing slash kept).
+    private static func pathMatches(cookiePath: String, url: URL) -> Bool {
+        let encodedPath = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? ""
+        let requestPath = encodedPath.isEmpty ? "/" : encodedPath
+        let cookiePath = cookiePath.isEmpty ? "/" : cookiePath
         if requestPath == cookiePath { return true }
         guard requestPath.hasPrefix(cookiePath) else { return false }
-        return cookiePath.hasSuffix("/") || requestPath[requestPath.index(requestPath.startIndex, offsetBy: cookiePath.count)] == "/"
+        if cookiePath.hasSuffix("/") { return true }
+        // The cookie path ends exactly where a path segment of the request ends.
+        let remainder = requestPath.dropFirst(cookiePath.count)
+        return remainder.first == "/"
     }
 
     /// Identity of this cookie in a cookie store.

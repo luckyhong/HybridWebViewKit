@@ -32,6 +32,14 @@ final class HybridWebCookieTests: XCTestCase {
         XCTAssertNil(cookie.expiresAt)
     }
 
+    func testInitFromHTTPCookieWithLaxPolicy() throws {
+        let httpCookie = try XCTUnwrap(HTTPCookie(properties: [
+            .name: "a", .value: "b", .domain: "example.com", .path: "/",
+            .sameSitePolicy: HTTPCookieStringPolicy.sameSiteLax,
+        ]))
+        XCTAssertEqual(HybridWebCookie(httpCookie).sameSite, .lax)
+    }
+
     func testApplicability() throws {
         let cookie = HybridWebCookie(name: "a", value: "b", domain: ".example.com", path: "/a", isSecure: false)
         XCTAssertTrue(cookie.isApplicable(to: try XCTUnwrap(URL(string: "https://x.example.com/a/b"))))
@@ -45,6 +53,28 @@ final class HybridWebCookieTests: XCTestCase {
         let secure = HybridWebCookie(name: "a", value: "b", domain: ".example.com", path: "/a", isSecure: true)
         XCTAssertFalse(secure.isApplicable(to: try XCTUnwrap(URL(string: "http://example.com/a"))))
         XCTAssertTrue(secure.isApplicable(to: try XCTUnwrap(URL(string: "https://example.com/a"))))
+    }
+
+    func testHostOnlyCookieAppliesToItsHostOnly() throws {
+        let hostOnly = HybridWebCookie(name: "a", value: "b", domain: "example.com")
+        XCTAssertTrue(hostOnly.isApplicable(to: try XCTUnwrap(URL(string: "https://EXAMPLE.com/"))))
+        XCTAssertFalse(hostOnly.isApplicable(to: try XCTUnwrap(URL(string: "https://sub.example.com/"))))
+
+        let domainCookie = HybridWebCookie(name: "a", value: "b", domain: ".example.com")
+        XCTAssertTrue(domainCookie.isApplicable(to: try XCTUnwrap(URL(string: "https://example.com/"))))
+        XCTAssertTrue(domainCookie.isApplicable(to: try XCTUnwrap(URL(string: "https://sub.example.com/"))))
+    }
+
+    func testApplicabilityComparesTheEncodedPath() throws {
+        let cookie = HybridWebCookie(name: "a", value: "b", domain: "h", path: "/app/")
+        XCTAssertTrue(cookie.isApplicable(to: try XCTUnwrap(URL(string: "https://h/app/"))))
+        XCTAssertTrue(cookie.isApplicable(to: try XCTUnwrap(URL(string: "https://h/app/x"))))
+        XCTAssertFalse(cookie.isApplicable(to: try XCTUnwrap(URL(string: "https://h/app"))))
+
+        // An encoded slash is not a segment boundary.
+        let narrow = HybridWebCookie(name: "a", value: "b", domain: "h", path: "/a")
+        XCTAssertTrue(narrow.isApplicable(to: try XCTUnwrap(URL(string: "https://h/a/b"))))
+        XCTAssertFalse(narrow.isApplicable(to: try XCTUnwrap(URL(string: "https://h/a%2Fb"))))
     }
 
     func testApplicabilityTreatsEmptyPathAsRoot() throws {
@@ -74,6 +104,15 @@ final class HybridWebCookieTests: XCTestCase {
         XCTAssertEqual(none.normalized().sameSite, .lax)
         let strict = HybridWebCookie(name: "n", value: "v", domain: "example.com", sameSite: .strict)
         XCTAssertEqual(strict.normalized().sameSite, .strict)
+    }
+
+    func testNormalizedIsIdempotent() {
+        let cookie = HybridWebCookie(
+            name: "n", value: "v", domain: ".Example.COM",
+            expiresAt: Date(timeIntervalSince1970: 10.7), sameSite: nil
+        )
+        let once = cookie.normalized()
+        XCTAssertEqual(once.normalized(), once)
     }
 
     func testDomainMatcher() {
