@@ -42,7 +42,10 @@ All notable changes to this package are documented here. The project follows
   directions or one (`HybridWebCookieSyncDirection`). HTTP-only cookies are left alone unless
   `includesHTTPOnlyCookies` is set. `start()` aligns both sides first, with the app's value winning
   conflicts; afterwards additions, changes and deletions are copied as each side reports them, and once
-  more on every main-frame commit. A cookie the other side does not store is recorded once as
+  more on every main-frame commit. On the iOS 18.3 and 26.0 simulators WebKit reported no cookie changes
+  for `.nonPersistent` and `.identified` data stores (not verified on devices); with those stores a cookie
+  the page sets without navigating, for example with `fetch`, reaches the app only at the next main-frame
+  commit or the next change on the app's side. A cookie the other side does not store is recorded once as
   `HybridWebEvent.cookieSyncRejected(name:domain:)`, without its value, and not retried. Synchronization
   stops with `stop()`, when the session closes, or when the object is released. Without a sync object
   nothing is synchronized.

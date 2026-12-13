@@ -94,9 +94,11 @@ extension HybridWebSessionCookieTests {
 
     /// A session on the default website data store, whose cookies are cleared before and after the test.
     ///
-    /// In the iOS 18.3 and 26.0 simulators, `WKHTTPCookieStoreObserver` reports cookie changes of the
-    /// default store, but none at all for `.nonPersistent` or `.identified` stores. Tests in which the web
-    /// side has to report a change, to the sync or to `waitForCookies`, therefore use the default store.
+    /// On the iOS 18.3 and 26.0 simulators, `WKHTTPCookieStoreObserver` reports cookie changes of the
+    /// default store, but none for `.nonPersistent` or `.identified` stores (at most one stray callback
+    /// right after registering), whether the observer is added before or after the store is first read or
+    /// a page is loaded, or added again after the first commit. Not verified on devices. Tests in which the
+    /// web side has to report a change, to the sync or to `waitForCookies`, therefore use the default store.
     private func makeDefaultStoreSession() async throws -> HybridWebSession {
         await Self.clearDefaultStoreCookies()
         addTeardownBlock { @MainActor in

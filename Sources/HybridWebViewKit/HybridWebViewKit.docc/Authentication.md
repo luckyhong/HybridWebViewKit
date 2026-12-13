@@ -172,11 +172,15 @@ await sync.start()
   when the sync object is released. A stopped sync cannot be started again.
 
 The app's side reports every change of its `HTTPCookieStorage`. The web side relies on WebKit's cookie
-store observer, which in testing reported changes of the ``HybridWebDataStorePolicy/default`` store only,
-none for ``HybridWebDataStorePolicy/nonPersistent`` or ``HybridWebDataStorePolicy/identified(_:)``
-stores. The sync therefore also aligns whenever a main-frame document is committed and whenever the app's
-cookies change; with those stores, a cookie the page sets reaches the app at the latest with the next
-main-frame navigation.
+store observer. On the iOS 18.3 and 26.0 simulators, that observer reported the changes of the
+``HybridWebDataStorePolicy/default`` store, but none for ``HybridWebDataStorePolicy/nonPersistent`` or
+``HybridWebDataStorePolicy/identified(_:)`` stores, whether it was registered before or after the store
+was first used. This has not been verified on devices. The sync therefore also aligns whenever a
+main-frame document is committed and whenever the app's cookies change. With a non-persistent or
+identified store, a cookie the page sets reaches the app only on one of those occasions: a cookie a page
+sets with `fetch` or `XMLHttpRequest` without navigating, as in a typical single-page login, does not
+reach the app until the page navigates or a synchronized cookie changes on the app's side. Use the
+default store when the app needs the page's cookies right away.
 
 Foundation reports both `SameSite=None` and a missing `SameSite` attribute as no policy, so
 ``HybridWebCookie/sameSite`` is `nil` for both, and such a cookie is written to the other side without a
