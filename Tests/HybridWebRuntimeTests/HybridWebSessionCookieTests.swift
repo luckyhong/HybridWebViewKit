@@ -1,6 +1,7 @@
 @_spi(HybridWebUnsafe) import HybridWebRuntime
 import HybridWebCore
 import HybridWebTestSupport
+import WebKit
 import XCTest
 
 final class HybridWebSessionCookieTests: RuntimeTestCase {
@@ -72,5 +73,278 @@ final class HybridWebSessionCookieTests: RuntimeTestCase {
         XCTAssertFalse(stored)
         let cookies = await session.cookies()
         XCTAssertTrue(cookies.isEmpty)
+    }
+}
+
+// MARK: - Synchronization with HTTPCookieStorage
+
+extension HybridWebSessionCookieTests {
+    /// A cookie storage of its own for each test, so nothing reaches `HTTPCookieStorage.shared`.
+    ///
+    /// `HTTPCookieStorage.sharedCookieStorage(forGroupContainerIdentifier:)` works in the simulator test
+    /// runner without an app group entitlement: each identifier gives a separate storage that posts
+    /// `NSHTTPCookieManagerCookiesChanged` with itself as the object. The tests use it.
+    private func makeNativeStorage() -> HTTPCookieStorage {
+        let storage = HTTPCookieStorage.sharedCookieStorage(forGroupContainerIdentifier: "hybridweb.test.\(UUID())")
+        addTeardownBlock {
+            storage.cookies?.forEach(storage.deleteCookie)
+        }
+        return storage
+    }
+
+    /// A session on the default website data store, whose cookies are cleared before and after the test.
+    ///
+    /// In the iOS 18.3 and 26.0 simulators, `WKHTTPCookieStoreObserver` reports cookie changes of the
+    /// default store, but none at all for `.nonPersistent` or `.identified` stores. Tests in which the web
+    /// side has to report a change, to the sync or to `waitForCookies`, therefore use the default store.
+    private func makeDefaultStoreSession() async throws -> HybridWebSession {
+        await Self.clearDefaultStoreCookies()
+        addTeardownBlock { @MainActor in
+            await Self.clearDefaultStoreCookies()
+        }
+        return try makeSession(browserConfiguration("/index.html"))
+    }
+
+    private static func clearDefaultStoreCookies() async {
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        for cookie in await store.allCookies() {
+            await store.deleteCookie(cookie)
+        }
+    }
+
+    private func makeSync(
+        _ session: HybridWebSession,
+        storage: HTTPCookieStorage,
+        domains: [HybridWebCookieDomain] = [.exact("127.0.0.1")]
+    ) -> HybridWebCookieSync {
+        let sync = HybridWebCookieSync(session: session, nativeStorage: storage, domains: domains)
+        addTeardownBlock { @MainActor in sync.stop() }
+        return sync
+    }
+
+    private func setNative(_ cookie: HybridWebCookie, in storage: HTTPCookieStorage) throws {
+        storage.setCookie(try XCTUnwrap(cookie.httpCookie))
+    }
+
+    private func nativeNames(_ storage: HTTPCookieStorage) -> Set<String> {
+        Set((storage.cookies ?? []).map(\.name))
+    }
+
+    /// Waits until `condition` holds for the native and web cookies, checking again on every change of either.
+    private func waitForCookies(
+        native storage: HTTPCookieStorage,
+        web session: HybridWebSession,
+        timeout: TimeInterval = 5,
+        _ condition: @escaping @MainActor (_ native: [HybridWebCookie], _ web: [HybridWebCookie]) -> Bool
+    ) async throws {
+        let probe = CookieChangeProbe(storage: storage, session: session, condition: condition)
+        defer { probe.invalidate() }
+        try await probe.satisfied.value(timeout: timeout)
+    }
+
+    func testNativeCookieReachesPage() async throws {
+        server.route("/index.html", response: .html("<p>ok</p>"))
+        let storage = makeNativeStorage()
+        try setNative(localCookie("n"), in: storage)
+        let session = try makeNonPersistentSession()
+        let sync = makeSync(session, storage: storage)
+
+        await sync.start()
+        session.load()
+        try await session.waitForFinish()
+
+        let pageCookies = try await session.evaluateJavaScript("document.cookie").stringValue ?? ""
+        XCTAssertTrue(pageCookies.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.contains("n=1"))
+    }
+
+    func testPageCookieReachesNative() async throws {
+        server.route("/index.html", response: .html("<p>ok</p>"))
+        let storage = makeNativeStorage()
+        let session = try await makeDefaultStoreSession()
+        let sync = makeSync(session, storage: storage)
+
+        await sync.start()
+        session.load()
+        try await session.waitForFinish()
+        _ = try await session.evaluateJavaScript("document.cookie = 'w=1; path=/'; true")
+
+        try await waitForCookies(native: storage, web: session) { native, _ in
+            native.contains { $0.name == "w" && $0.value == "1" && $0.domain == "127.0.0.1" }
+        }
+    }
+
+    func testPageCookieReachesNativeOnNextCommit() async throws {
+        // Without change reports from WebKit (here: a non-persistent store), the next main-frame commit
+        // picks up what the page wrote.
+        server.route("/index.html", response: .html("<p>ok</p>"))
+        server.route("/next.html", response: .html("<p>next</p>"))
+        let storage = makeNativeStorage()
+        let session = try makeNonPersistentSession()
+        let sync = makeSync(session, storage: storage)
+
+        await sync.start()
+        session.load()
+        try await session.waitForFinish()
+        _ = try await session.evaluateJavaScript("document.cookie = 'w=1; path=/'; location.href = '/next.html'; true")
+
+        try await waitForCookies(native: storage, web: session) { native, _ in
+            native.contains { $0.name == "w" && $0.value == "1" }
+        }
+    }
+
+    func testDeletionPropagates() async throws {
+        let storage = makeNativeStorage()
+        try setNative(localCookie("n"), in: storage)
+        let session = try await makeDefaultStoreSession()
+        let sync = makeSync(session, storage: storage)
+
+        await sync.start()
+        let synced = await session.cookies()
+        XCTAssertTrue(synced.contains { $0.name == "n" })
+
+        for cookie in storage.cookies ?? [] where cookie.name == "n" {
+            storage.deleteCookie(cookie)
+        }
+
+        try await waitForCookies(native: storage, web: session) { _, web in
+            !web.contains { $0.name == "n" }
+        }
+    }
+
+    func testOutsideDomainUntouched() async throws {
+        let storage = makeNativeStorage()
+        try setNative(localCookie("n"), in: storage)
+        try setNative(
+            HybridWebCookie(name: "nativeOnly", value: "1", domain: "native.example", isSecure: false, isHTTPOnly: false),
+            in: storage
+        )
+        let session = try await makeDefaultStoreSession()
+        let webOnlyStored = await session.setCookie(
+            HybridWebCookie(name: "webOnly", value: "1", domain: "web.example", isSecure: false, isHTTPOnly: false)
+        )
+        XCTAssertTrue(webOnlyStored)
+        let sync = makeSync(session, storage: storage)
+
+        await sync.start()
+
+        let web = await session.cookies()
+        XCTAssertEqual(Set(web.map(\.name)), ["n", "webOnly"])
+        XCTAssertEqual(nativeNames(storage), ["n", "nativeOnly"])
+
+        // A change outside the allow-list after the initial alignment stays on its side as well.
+        let laterStored = await session.setCookie(
+            HybridWebCookie(name: "webLater", value: "1", domain: "web.example", isSecure: false, isHTTPOnly: false)
+        )
+        XCTAssertTrue(laterStored)
+        let insideStored = await session.setCookie(localCookie("inside"))
+        XCTAssertTrue(insideStored)
+        try await waitForCookies(native: storage, web: session) { native, _ in
+            native.contains { $0.name == "inside" }
+        }
+        XCTAssertEqual(nativeNames(storage), ["n", "nativeOnly", "inside"])
+    }
+
+    func testStopsWhenSessionCloses() async throws {
+        let storage = makeNativeStorage()
+        let closing = try makeNonPersistentSession()
+        let closingSync = makeSync(closing, storage: storage)
+        // A second session on the same native storage shows when a native change has been handled.
+        let control = try await makeDefaultStoreSession()
+        let controlSync = makeSync(control, storage: storage)
+        await closingSync.start()
+        await controlSync.start()
+        XCTAssertTrue(closingSync.isRunning)
+
+        closing.close()
+        XCTAssertFalse(closingSync.isRunning)
+        try setNative(localCookie("late"), in: storage)
+
+        try await waitForCookies(native: storage, web: control) { _, web in
+            web.contains { $0.name == "late" }
+        }
+        let closedWeb = await closing.cookies()
+        XCTAssertTrue(closedWeb.isEmpty)
+    }
+
+    func testStopEndsSynchronization() async throws {
+        let storage = makeNativeStorage()
+        let session = try makeNonPersistentSession()
+        let sync = makeSync(session, storage: storage)
+        let control = try await makeDefaultStoreSession()
+        let controlSync = makeSync(control, storage: storage)
+        await sync.start()
+        await controlSync.start()
+
+        sync.stop()
+        XCTAssertFalse(sync.isRunning)
+        try setNative(localCookie("late"), in: storage)
+
+        try await waitForCookies(native: storage, web: control) { _, web in
+            web.contains { $0.name == "late" }
+        }
+        let web = await session.cookies()
+        XCTAssertTrue(web.isEmpty)
+    }
+
+    func testStartAfterCloseDoesNothing() async throws {
+        let storage = makeNativeStorage()
+        try setNative(localCookie("n"), in: storage)
+        let session = try makeNonPersistentSession()
+        let sync = makeSync(session, storage: storage)
+        session.close()
+
+        await sync.start()
+
+        XCTAssertFalse(sync.isRunning)
+        let web = await session.cookies()
+        XCTAssertTrue(web.isEmpty)
+    }
+}
+
+/// Re-checks a condition on both cookie stores whenever either of them reports a change.
+@MainActor
+private final class CookieChangeProbe: NSObject, WKHTTPCookieStoreObserver {
+    let satisfied = TestSignal<Void>()
+    private let storage: HTTPCookieStorage
+    private let session: HybridWebSession
+    private let condition: @MainActor ([HybridWebCookie], [HybridWebCookie]) -> Bool
+    private var token: (any NSObjectProtocol)?
+
+    init(
+        storage: HTTPCookieStorage,
+        session: HybridWebSession,
+        condition: @escaping @MainActor ([HybridWebCookie], [HybridWebCookie]) -> Bool
+    ) {
+        self.storage = storage
+        self.session = session
+        self.condition = condition
+        super.init()
+        session.webView.configuration.websiteDataStore.httpCookieStore.add(self)
+        token = NotificationCenter.default.addObserver(
+            forName: .NSHTTPCookieManagerCookiesChanged, object: storage, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.check() }
+        }
+        check()
+    }
+
+    func invalidate() {
+        session.webView.configuration.websiteDataStore.httpCookieStore.remove(self)
+        token.map(NotificationCenter.default.removeObserver)
+        token = nil
+    }
+
+    func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+        check()
+    }
+
+    private func check() {
+        Task {
+            let web = await session.cookies()
+            let native = (storage.cookies ?? []).map(HybridWebCookie.init)
+            if condition(native, web) {
+                satisfied.send()
+            }
+        }
     }
 }

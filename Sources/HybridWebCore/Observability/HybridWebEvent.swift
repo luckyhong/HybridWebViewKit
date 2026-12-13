@@ -1,6 +1,6 @@
 import Foundation
 
-/// A diagnostic event. Events never contain page content, request parameters, cookies or unredacted URLs.
+/// A diagnostic event. Events never contain page content, request parameters, cookie values or unredacted URLs.
 public enum HybridWebEvent: Sendable, Equatable {
     /// The session started loading its content source or a host-requested reload.
     case loadStarted(url: HybridWebRedactedURL)
@@ -27,6 +27,9 @@ public enum HybridWebEvent: Sendable, Equatable {
     case download(url: HybridWebRedactedURL, phase: HybridWebDownloadPhase)
     /// A server trust challenge failed a public key pin check; the connection was cancelled.
     case publicKeyPinMismatch(host: String, reason: HybridWebPinFailureReason)
+    /// Cookie synchronization wrote a cookie that the other side did not store. The cookie is not written to
+    /// that side again. The cookie's value is never included.
+    case cookieSyncRejected(name: String, domain: String)
     /// The session released its web view.
     case sessionClosed
 }
