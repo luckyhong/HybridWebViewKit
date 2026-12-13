@@ -38,12 +38,7 @@ extension HybridWebSession {
         to request: HybridWebNavigationRequest,
         urlRequest: URLRequest
     ) -> WKNavigationActionPolicy {
-        record(.navigationDecided(
-            url: HybridWebRedactedURL(request.url),
-            isMainFrame: request.isMainFrame,
-            decision: verdict.decision.kind,
-            rule: verdict.rule
-        ))
+        record(verdict, for: request)
         guard !isClosed else { return .cancel }
         if request.isMainFrame, !request.targetsNewWindow, verdict.decision != .allow {
             mainFrameNavigationWasRefused(request, decision: verdict.decision)
@@ -56,6 +51,7 @@ extension HybridWebSession {
             }
             if request.isMainFrame {
                 pendingMainFrameMethod = request.httpMethod
+                popupNavigationWasAllowed(to: request.url)
             }
             return .allow
         case .cancel:
@@ -75,15 +71,27 @@ extension HybridWebSession {
         }
     }
 
+    /// Records a navigation decision for diagnostics.
+    func record(_ verdict: HybridWebNavigationVerdict, for request: HybridWebNavigationRequest) {
+        record(.navigationDecided(
+            url: HybridWebRedactedURL(request.url),
+            isMainFrame: request.isMainFrame,
+            decision: verdict.decision.kind,
+            rule: verdict.rule
+        ))
+    }
+
     var canDownload: Bool {
         configuration.downloads.isEnabled && downloadHandler != nil && !isClosed
     }
 
     private func openNewWindow(_ request: URLRequest) {
         switch configuration.navigation.newWindowBehavior {
-        case .loadInCurrentView, .popup:
-            // Popups open as child sessions when a presenter is set; until then the request loads here.
+        case .loadInCurrentView:
             loadAfterCurrentDecision(request)
+        case .popup:
+            // Reached only without a popup presenter; see `webViewForNewWindow(_:configuration:)`.
+            loadInsteadOfPopup(request)
         case .openExternally:
             if let url = request.url {
                 openExternally(url)
@@ -94,7 +102,7 @@ extension HybridWebSession {
     }
 
     /// Starts a load once the policy decision in progress has been answered.
-    private func loadAfterCurrentDecision(_ request: URLRequest) {
+    func loadAfterCurrentDecision(_ request: URLRequest) {
         Task { [weak self] in
             guard let self, !self.isClosed else { return }
             self.webView.load(request)
@@ -114,6 +122,9 @@ extension HybridWebSession {
         _ request: HybridWebNavigationRequest,
         decision: HybridWebNavigationDecision
     ) {
+        if popupNavigationWasRefused(decision) {
+            return
+        }
         if request.isInitialLoad, decision == .cancel {
             fail(with: .blockedByPolicy(url: request.url))
             return
@@ -225,8 +236,15 @@ extension HybridWebSession {
     }
 
     /// Asks the host to close the page, as `window.close()` does.
+    ///
+    /// A popup is not asked: the session dismisses it through its presenter and closes it, without
+    /// emitting ``HybridWebSessionActivity/closeRequested``.
     package func requestClose() {
         guard !isClosed else { return }
+        if isPopup {
+            endPopup()
+            return
+        }
         activitySubject.send(.closeRequested)
     }
 

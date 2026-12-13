@@ -54,6 +54,29 @@ public final class HybridWebSession {
     /// to `nil`: a closed session cancels every challenge.
     public var authenticationHandler: (any HybridWebAuthenticationChallengeHandling)?
 
+    // MARK: Popups
+
+    /// Shows windows the page opens while `HybridWebNavigationConfiguration/newWindowBehavior` is
+    /// `HybridWebNewWindowBehavior/popup`. Without one, such windows load in this session's web view.
+    ///
+    /// Popups do not inherit it: a popup opens further windows in its own web view.
+    public weak var popupPresenter: (any HybridWebPopupPresenting)?
+    /// The session whose page opened this popup; `nil` for other sessions and once the opener is released.
+    public private(set) weak var opener: HybridWebSession?
+    /// Open popups of this session, oldest first. The session retains each popup until the popup closes.
+    public internal(set) var popups: [HybridWebSession] = []
+    /// Whether the session shows a window that another session's page opened. Stays `true` after the
+    /// opener is released or closed.
+    public let isPopup: Bool
+    /// The opener's presenter when this popup opened, kept to dismiss the popup even after the opener is gone.
+    weak var popupDismisser: (any HybridWebPopupPresenting)?
+    /// A popup whose first real page (anything but `about:blank`) has not been allowed yet.
+    var awaitsFirstPopupNavigation = false
+    /// Set once the session started ending this popup, so the presenter is asked to dismiss it only once.
+    var isDismissingPopup = false
+    /// Set while the session ends its popups during ``close()``, so a re-entrant `close()` does nothing.
+    var isClosingPopups = false
+
     let policyChain: HybridWebNavigationPolicyChain
     private let titleResolver: HybridWebTitleResolver
     private let stateSubject: CurrentValueSubject<HybridWebState, Never>
@@ -106,9 +129,18 @@ public final class HybridWebSession {
     ///   `HybridWebConfigurationError/invalidBridgeRegistration(_:)`, and
     ///   `HybridWebConfigurationError/conflictingPublicKeyPins` when the same identified data store was used
     ///   with different public key pins earlier in the process, even by a session that has closed since.
-    public init(
+    public convenience init(
         configuration: HybridWebSessionConfiguration,
         plugins: [any HybridWebBridgePlugin] = []
+    ) throws(HybridWebConfigurationError) {
+        try self.init(configuration: configuration, plugins: plugins, popup: nil)
+    }
+
+    /// Creates a session, or a popup when `popup` is set; see `init(popupFrom:webKitConfiguration:request:)`.
+    init(
+        configuration: HybridWebSessionConfiguration,
+        plugins: [any HybridWebBridgePlugin],
+        popup: HybridWebPopupOrigin?
     ) throws(HybridWebConfigurationError) {
         let configuration = try configuration.validated()
         self.configuration = configuration
@@ -134,18 +166,15 @@ public final class HybridWebSession {
         // Last step that can throw, so a failed initializer never leaves a registration behind.
         try Self.registerPins(of: configuration)
 
-        var schemeHandlers: [String: any WKURLSchemeHandler] = [:]
-        if let host = configuration.content.virtualHost {
-            schemeHandlers[host.scheme] = HybridWebVirtualHostSchemeHandler(hosts: [host])
-        }
-        policyChain = HybridWebNavigationPolicyChain(
-            mode: configuration.mode,
-            configuration: configuration.navigation,
-            internalSchemes: Set(schemeHandlers.keys)
-        )
-        webView = HybridWebWebViewFactory.makeWebView(for: configuration, schemeHandlers: schemeHandlers)
+        (policyChain, webView) = Self.makePolicyChainAndWebView(for: configuration, popup: popup)
+        isPopup = popup != nil
+        opener = popup?.opener
 
-        let initialState = HybridWebState(title: titleResolver.resolve(pageTitle: nil))
+        var initialState = HybridWebState(title: titleResolver.resolve(pageTitle: nil))
+        if popup != nil {
+            // WebKit loads the popup's page itself; `.idle` would invite a host to call `load()`.
+            initialState.phase = .loading
+        }
         state = initialState
         stateSubject = CurrentValueSubject(initialState)
         navigationCoordinator = HybridWebNavigationCoordinator()
@@ -173,6 +202,32 @@ public final class HybridWebSession {
                     }
                 }
         }
+    }
+
+    /// The navigation rules and the web view of a new session, or of a popup built from WebKit's configuration.
+    private static func makePolicyChainAndWebView(
+        for configuration: HybridWebSessionConfiguration,
+        popup: HybridWebPopupOrigin?
+    ) -> (HybridWebNavigationPolicyChain, WKWebView) {
+        if let popup {
+            // WebKit's popup configuration already carries the opener's scheme handlers.
+            let chain = HybridWebNavigationPolicyChain(
+                mode: configuration.mode,
+                configuration: configuration.navigation,
+                internalSchemes: popup.opener.policyChain.internalSchemes
+            )
+            return (chain, makePopupWebView(configuration: popup.webKitConfiguration, for: configuration))
+        }
+        var schemeHandlers: [String: any WKURLSchemeHandler] = [:]
+        if let host = configuration.content.virtualHost {
+            schemeHandlers[host.scheme] = HybridWebVirtualHostSchemeHandler(hosts: [host])
+        }
+        let chain = HybridWebNavigationPolicyChain(
+            mode: configuration.mode,
+            configuration: configuration.navigation,
+            internalSchemes: Set(schemeHandlers.keys)
+        )
+        return (chain, HybridWebWebViewFactory.makeWebView(for: configuration, schemeHandlers: schemeHandlers))
     }
 
     /// Checks this session's pins against the ones its identified data store was first used with.
@@ -263,8 +318,13 @@ public final class HybridWebSession {
     ///
     /// The web view stays in whatever view hierarchy the host put it in, but that cancelling delegate lives
     /// only as long as the session: keep the session for as long as you keep its web view.
+    ///
+    /// Before anything else, each of the session's ``popups`` is dismissed through the presenter that showed
+    /// it and closed. Closing a popup yourself, for example when the user taps its close button, removes it
+    /// from its opener's ``popups`` without calling `HybridWebPopupPresenting/dismiss(popup:)`.
     public func close() {
-        guard !isClosed else { return }
+        guard !isClosed, !isClosingPopups else { return }
+        endPopups()
         contentLoadTask?.cancel()
         webView.stopLoading()
         observer?.invalidate()
@@ -291,6 +351,7 @@ public final class HybridWebSession {
         record(.sessionClosed)
         stateSubject.send(completion: .finished)
         activitySubject.send(completion: .finished)
+        opener?.popupDidClose(self)
     }
 
     /// Tells a session that follows the host's appearance about the current color scheme.

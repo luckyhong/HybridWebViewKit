@@ -146,3 +146,43 @@ public struct StateWaitTimeout: Error, CustomStringConvertible {
             + "webView.isLoading=\(isLoading)"
     }
 }
+
+/// Presents popups by showing their web views in a visible window, and records every call.
+///
+/// Popup web views must be visible for the same reason as every other test web view; see
+/// ``VisibleWebViewHost``. The presenter retains the popups it presented, as a host would.
+@MainActor
+public final class TestPopupPresenter: HybridWebPopupPresenting {
+    /// Popups passed to `present(popup:openedBy:)`, in order.
+    public private(set) var presented: [HybridWebSession] = []
+    /// The ``HybridWebSession/id`` of the opener passed with each presented popup. Openers are not
+    /// retained, so tests can release them.
+    public private(set) var openerIDs: [UUID] = []
+    /// Popups passed to `dismiss(popup:)`, in order.
+    public private(set) var dismissed: [HybridWebSession] = []
+    /// Sent with the first presented popup.
+    public let didPresent = TestSignal<HybridWebSession>()
+    /// Sent with the first dismissed popup.
+    public let didDismiss = TestSignal<HybridWebSession>()
+    /// Whether `dismiss(popup:)` also calls `close()` on the popup, as a host that tidies up might.
+    public var closesPopupOnDismiss = false
+    private let host = VisibleWebViewHost()
+
+    public init() {}
+
+    public func present(popup: HybridWebSession, openedBy opener: HybridWebSession) {
+        presented.append(popup)
+        openerIDs.append(opener.id)
+        host.show(popup.webView)
+        didPresent.send(popup)
+    }
+
+    public func dismiss(popup: HybridWebSession) {
+        dismissed.append(popup)
+        host.hide(popup.webView)
+        if closesPopupOnDismiss {
+            popup.close()
+        }
+        didDismiss.send(popup)
+    }
+}

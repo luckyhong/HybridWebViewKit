@@ -25,17 +25,8 @@ final class HybridWebUIDelegateCoordinator: NSObject, WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        // `window.open` arrives here without a prior navigation policy check; run the chain for it.
-        guard let session, !session.isClosed else { return nil }
-        var request = session.makeNavigationRequest(for: navigationAction)
-        request.targetsNewWindow = true
-        let urlRequest = navigationAction.request
-        Task { @MainActor [weak session] in
-            guard let chain = session?.policyChain else { return }
-            let verdict = await chain.evaluate(request)
-            _ = session?.apply(verdict, to: request, urlRequest: urlRequest)
-        }
-        return nil
+        // `window.open` and `target="_blank"` arrive here without a prior navigation policy check.
+        session?.webViewForNewWindow(navigationAction, configuration: configuration)
     }
 
     func webViewDidClose(_ webView: WKWebView) {
