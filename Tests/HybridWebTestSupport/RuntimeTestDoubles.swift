@@ -160,6 +160,8 @@ public final class TestPopupPresenter: HybridWebPopupPresenting {
     public private(set) var openerIDs: [UUID] = []
     /// Popups passed to `dismiss(popup:)`, in order.
     public private(set) var dismissed: [HybridWebSession] = []
+    /// The phase of each dismissed popup when `dismiss(popup:)` was called, in order.
+    public private(set) var phasesAtDismiss: [HybridWebPhase] = []
     /// Sent with the first presented popup.
     public let didPresent = TestSignal<HybridWebSession>()
     /// Sent with the first dismissed popup.
@@ -179,6 +181,7 @@ public final class TestPopupPresenter: HybridWebPopupPresenting {
 
     public func dismiss(popup: HybridWebSession) {
         dismissed.append(popup)
+        phasesAtDismiss.append(popup.state.phase)
         host.hide(popup.webView)
         if closesPopupOnDismiss {
             popup.close()

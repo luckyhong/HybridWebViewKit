@@ -3,59 +3,7 @@ import HybridWebCore
 import HybridWebTestSupport
 import XCTest
 
-final class HybridWebPopupTests: RuntimeTestCase {
-    private let openerPage = """
-    <title>opener</title>
-    <button id="open" onclick="window.open('/child')">open</button>
-    <button id="blank" onclick="var w = window.open(); w.location = '/child'">blank</button>
-    <a id="link" href="/child" target="_blank">link</a>
-    <script>window.addEventListener('message', function (event) { document.title = event.data; });</script>
-    """
-
-    private let childPage = """
-    <title>child</title>
-    <script>window.opener && window.opener.postMessage('hi', '*')</script>
-    <button id="close" onclick="window.close()">close</button>
-    """
-
-    override func setUp() async throws {
-        try await super.setUp()
-        server.route("/opener", response: .html(openerPage))
-        server.route("/child", response: .html(childPage))
-    }
-
-    private func popupConfiguration(
-        _ configure: (inout HybridWebSessionConfiguration) -> Void = { _ in }
-    ) -> HybridWebSessionConfiguration {
-        var configuration = browserConfiguration("/opener")
-        configuration.navigation.newWindowBehavior = .popup
-        configure(&configuration)
-        return configuration
-    }
-
-    private func loadOpener(
-        _ configuration: HybridWebSessionConfiguration,
-        presenter: TestPopupPresenter?
-    ) async throws -> HybridWebSession {
-        let session = try makeSession(configuration)
-        session.popupPresenter = presenter
-        session.load()
-        try await session.waitForState { $0.phase == .finished && $0.url?.path == "/opener" }
-        return session
-    }
-
-    /// Opens a popup from the opener page and waits until it shows `/child`.
-    private func openPopup(
-        from opener: HybridWebSession,
-        presenter: TestPopupPresenter,
-        button: String = "open"
-    ) async throws -> HybridWebSession {
-        try await click(button, in: opener)
-        let popup = try await presenter.didPresent.value()
-        try await popup.waitForState { $0.phase == .finished && $0.url?.path == "/child" }
-        return popup
-    }
-
+final class HybridWebPopupTests: PopupTestCase {
     // MARK: - Opening
 
     func testPopupOpensChildSession() async throws {
@@ -202,54 +150,6 @@ final class HybridWebPopupTests: RuntimeTestCase {
         XCTAssertTrue(sink.events.contains(.popup(.fellBackToCurrentView)))
     }
 
-    // MARK: - Refused requests
-
-    func testRefusedFirstNavigationClosesPopup() async throws {
-        let sink = RecordingObservabilitySink()
-        let presenter = TestPopupPresenter()
-        let opener = try await loadOpener(popupConfiguration {
-            $0.observability = sink
-            $0.navigation.hostPolicies = [HybridWebNavigationPolicyClosure { $0.url?.path == "/child" ? .cancel : nil }]
-        }, presenter: presenter)
-
-        // `window.open` runs inside the click script, so the window decision is made before it returns.
-        try await click("open", in: opener)
-
-        // A synchronous rule refuses the window before any child exists.
-        XCTAssertTrue(presenter.presented.isEmpty)
-        XCTAssertTrue(presenter.dismissed.isEmpty)
-        XCTAssertTrue(opener.popups.isEmpty)
-        XCTAssertFalse(requestedPaths().contains("/child"))
-        XCTAssertTrue(sink.events.contains { event in
-            if case .navigationDecided(_, _, .cancel, .hostPolicy(index: 0)) = event { return true }
-            return false
-        })
-        XCTAssertEqual(opener.state.url?.path, "/opener")
-    }
-
-    func testAsyncRefusedFirstNavigationClosesPopup() async throws {
-        let sink = RecordingObservabilitySink()
-        let presenter = TestPopupPresenter()
-        let opener = try await loadOpener(popupConfiguration {
-            $0.observability = sink
-            $0.navigation.asyncHostPolicy = RefuseChildPolicy()
-        }, presenter: presenter)
-
-        try await click("open", in: opener)
-
-        // An asynchronous rule cannot be awaited before WebKit needs the window, so the child opens and
-        // is ended when its first navigation is refused, without showing a failure page.
-        let popup = try await presenter.didPresent.value()
-        let dismissed = try await presenter.didDismiss.value()
-        XCTAssertTrue(dismissed === popup)
-        XCTAssertEqual(presenter.dismissed.count, 1)
-        XCTAssertEqual(popup.state.phase, .closed)
-        XCTAssertTrue(opener.popups.isEmpty)
-        XCTAssertFalse(requestedPaths().contains("/child"))
-        XCTAssertTrue(sink.events.contains(.popup(.closedBeforeFirstNavigation)))
-        XCTAssertEqual(opener.state.url?.path, "/opener")
-    }
-
     // MARK: - Closing
 
     func testWindowCloseDismissesOnce() async throws {
@@ -306,6 +206,7 @@ final class HybridWebPopupTests: RuntimeTestCase {
 
         XCTAssertEqual(presenter.dismissed.count, 1)
         XCTAssertTrue(presenter.dismissed.first === popup)
+        XCTAssertEqual(presenter.phasesAtDismiss, [.finished], "the popup is dismissed before it closes")
         XCTAssertEqual(popup.state.phase, .closed)
         XCTAssertTrue(opener.popups.isEmpty)
         XCTAssertEqual(opener.state.phase, .closed)
@@ -328,7 +229,7 @@ final class HybridWebPopupTests: RuntimeTestCase {
         let host = VisibleWebViewHost()
         defer { host.removeAll() }
         var opener: HybridWebSession? = try HybridWebSession(configuration: popupConfiguration())
-        weak let weakOpener = opener
+        weak var weakOpener = opener
         host.show(try XCTUnwrap(opener).webView)
         opener?.popupPresenter = presenter
         opener?.load()
@@ -348,14 +249,6 @@ final class HybridWebPopupTests: RuntimeTestCase {
         XCTAssertTrue(dismissed === popup)
         XCTAssertEqual(presenter.dismissed.count, 1)
         XCTAssertEqual(popup.state.phase, .closed)
-    }
-}
-
-private struct RefuseChildPolicy: HybridWebAsyncNavigationPolicy {
-    @MainActor
-    func decision(for request: HybridWebNavigationRequest) async -> HybridWebNavigationDecision? {
-        try? await Task.sleep(nanoseconds: 20_000_000)
-        return request.url?.path == "/child" ? .cancel : nil
     }
 }
 
