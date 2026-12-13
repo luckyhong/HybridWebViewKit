@@ -209,6 +209,9 @@ extension HybridWebViewController: HybridWebPopupPresenting {
     ///
     /// If the popup uses this controller's built-in download handler, the popup's controller gets its own,
     /// because the sheet covers this controller.
+    ///
+    /// When UIKit refuses the presentation, for example because this controller is not in a window, the
+    /// popup is closed instead of living on unseen, and the page's `window.open` returns `null`.
     public func present(popup: HybridWebSession, openedBy opener: HybridWebSession) {
         if let downloadHandler, popup.downloadHandler === downloadHandler {
             popup.downloadHandler = nil
@@ -222,6 +225,11 @@ extension HybridWebViewController: HybridWebPopupPresenting {
         HybridWebAlertPresentation.topmost(from: self).present(container, animated: true) { [weak self] in
             self?.popupPresentationDidFinish(record)
         }
+        // UIKit sets the presenting controller as soon as a presentation starts, and never when it refuses one.
+        guard container.presentingViewController == nil else { return }
+        presentedPopups.removeAll { $0 === record }
+        // Closed like the sheet's close button would: no dismissal, since nothing was shown.
+        popup.close()
     }
 
     /// Dismisses the sheet that shows `popup`, with anything presented above it. Does nothing when the

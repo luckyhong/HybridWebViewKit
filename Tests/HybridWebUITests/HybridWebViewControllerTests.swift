@@ -269,6 +269,10 @@ final class HybridWebViewControllerTests: XCTestCase {
         opener.close()
     }
 
+    // This test cannot fail on the controller's `!session.isPopup` guard alone: a popup session never emits
+    // `closeRequested` (`window.close()` ends it through its presenter instead), and tests cannot send the
+    // activity from outside the runtime. It checks the outcome a host sees: the popup closes and its
+    // controller stays in its container.
     func testPopupControllerIgnoresCloseRequested() async throws {
         let (opener, popup) = try await openPopupWithTestPresenter()
         let controller = HybridWebViewController(session: popup)
@@ -368,6 +372,33 @@ final class HybridWebViewControllerTests: XCTestCase {
 
         XCTAssertFalse(record.dismissesWhenPresented)
         XCTAssertTrue(fixture.controller.presentedPopups.isEmpty)
+    }
+
+    func testPopupIsClosedWhenPresentationIsRefused() async throws {
+        let sink = RecordingObservabilitySink()
+        var configuration = popupOpenerConfiguration()
+        configuration.observability = sink
+        let controller = try HybridWebViewController(configuration: configuration)
+        controller.loadViewIfNeeded()
+        let opener = controller.session
+        XCTAssertTrue(opener.popupPresenter === controller)
+        // The controller's view is in no window, so UIKit refuses to present from it. Only the web view is
+        // shown, so that its page loads as on a device.
+        webViewHost.show(opener.webView)
+        XCTAssertNil(controller.view.window)
+        try await opener.waitForState { $0.phase == .finished && $0.url?.path == "/opener" }
+
+        try await click("open", in: opener)
+        try await waitUntil("the popup is opened") { sink.events.contains(.popup(.opened)) }
+
+        XCTAssertNil(controller.presentedViewController)
+        XCTAssertTrue(controller.presentedPopups.isEmpty, "the record of the refused presentation is dropped")
+        XCTAssertTrue(opener.popups.isEmpty, "the popup is closed instead of living on unseen")
+        XCTAssertTrue(sink.events.contains(.sessionClosed))
+        XCTAssertEqual(opener.state.phase, .finished, "the opener stays open")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertFalse(server.receivedRequests.contains { $0.path == "/child" }, "the popup's page never loads")
+        opener.close()
     }
 
     func testDismissIgnoresPopupsItDidNotPresent() async throws {
