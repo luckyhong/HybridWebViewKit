@@ -145,6 +145,10 @@ final class HybridWebSessionConfigurationTests: XCTestCase {
         func cookies(for url: URL) async -> [HybridWebCookie] { [] }
     }
 
+    private final class DiscardingSink: HybridWebObservabilitySink {
+        func record(_ record: HybridWebEventRecord) {}
+    }
+
     func testPopupConfigurationDerivation() throws {
         let pin = HybridWebPublicKeyPin(host: "app.example.com", sha256Base64: [validHash])
         let store = HybridWebDataStorePolicy.identified(UUID())
@@ -156,6 +160,9 @@ final class HybridWebSessionConfigurationTests: XCTestCase {
         parent.navigation.newWindowBehavior = .popup
         parent.dataStore = store
         parent.downloads = HybridWebDownloadPolicy(isEnabled: true)
+        parent.title = .fixed("Account")
+        let sink = DiscardingSink()
+        parent.observability = sink
 
         let popupURL = URL(string: "https://login.example.com/start")!
         let request = URLRequest(url: popupURL)
@@ -169,7 +176,10 @@ final class HybridWebSessionConfigurationTests: XCTestCase {
         XCTAssertEqual(child.navigation.newWindowBehavior, .loadInCurrentView)
         XCTAssertEqual(child.dataStore, store)
         XCTAssertEqual(child.downloads, parent.downloads)
+        XCTAssertEqual(child.title, .page(placeholder: nil), "a popup shows its own page's title")
+        XCTAssertTrue((child.observability as? DiscardingSink) === sink, "the popup reports to the opener's sink")
         XCTAssertEqual(parent.navigation.newWindowBehavior, .popup, "the opener is unchanged")
+        XCTAssertEqual(parent.title, .fixed("Account"), "the opener is unchanged")
         XCTAssertNoThrow(try child.validated())
     }
 
