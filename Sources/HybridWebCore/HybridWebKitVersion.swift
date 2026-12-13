@@ -5,7 +5,7 @@
 /// against ``bridgeProtocol`` during the handshake.
 public enum HybridWebKitVersion {
     /// Semantic version of the Swift package.
-    public static let package = "0.1.0"
+    public static let package = "0.2.0"
 
     /// Version of the native/JavaScript bridge protocol implemented by this package.
     public static let bridgeProtocol = "1.0"

@@ -5,6 +5,8 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
 ### Added
 - `HybridWebNavigationConfiguration.httpErrors` (`HybridWebHTTPErrorPolicy`): with `.failsOnErrorStatus`,
   a main-frame response with status 400 or above fails the session with
@@ -118,5 +120,6 @@ First public release.
 - Published as a standalone open-source repository under the MIT License, with GitHub Actions CI,
   contribution guidelines and `scripts/` for tests and package checks.
 
-[Unreleased]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/luckyhong/HybridWebViewKit/releases/tag/v0.1.0
