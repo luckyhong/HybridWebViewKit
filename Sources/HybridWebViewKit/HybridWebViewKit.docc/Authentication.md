@@ -158,18 +158,24 @@ await sync.start()
 - **Allow-list.** Only cookies whose domain matches one of the ``HybridWebCookieDomain`` values are read,
   written or deleted, on either side. An empty list is a programming error.
 - **HTTP-only cookies** are left alone on both sides unless you pass `includesHTTPOnlyCookies: true`.
-  Session cookies are often HTTP-only, so a login usually needs this option.
+  Session cookies are often HTTP-only, so a login usually needs this option. Without it, a cookie is also
+  never written over, or deleted in place of, an HTTP-only cookie with the same name, domain and path.
 - **Initial alignment.** ``HybridWebCookieSync/start()`` first copies the app's cookies that the web
   side lacks or holds with another value, then the web side's cookies that the app lacks. When both sides
   hold a cookie with different values, the app's value wins.
 - **Changes** after that are copied as each side reports them: additions, changes and deletions. An
   expired cookie counts as deleted. When both sides changed the same cookie, the app's value wins again.
   `direction` limits the copying to one way (``HybridWebCookieSyncDirection``).
-- **Refused cookies.** A cookie the other side does not store is recorded once as
-  ``HybridWebEvent/cookieSyncRejected(name:domain:)``, without its value, and is not written to that side
-  again. A cookie the other side stores with another value is taken as it was stored.
+- **Refused cookies.** A cookie the other side does not store is recorded once per value as
+  ``HybridWebEvent/cookieSyncRejected(name:domain:)``, without its value, and that value is not written to
+  that side again. A server that refreshes a cookie's expiry usually sends a new value, which is a new
+  attempt and, if refused, a new report. A cookie the other side stores with other attributes is taken as
+  it was stored; one that side holds with another value by the time the round checks counts as a change
+  made there.
 - **End.** Synchronization stops when you call ``HybridWebCookieSync/stop()``, when the session closes, or
   when the sync object is released. A stopped sync cannot be started again.
+- **Non-persistent sessions.** Synchronizing a ``HybridWebDataStorePolicy/nonPersistent`` session with
+  `HTTPCookieStorage.shared` copies its allow-listed cookies into the app's persistent cookie storage.
 
 The app's side reports every change of its `HTTPCookieStorage`. The web side relies on WebKit's cookie
 store observer. On the iOS 18.3 and 26.0 simulators, that observer reported the changes of the
@@ -179,8 +185,13 @@ was first used. This has not been verified on devices. The sync therefore also a
 main-frame document is committed and whenever the app's cookies change. With a non-persistent or
 identified store, a cookie the page sets reaches the app only on one of those occasions: a cookie a page
 sets with `fetch` or `XMLHttpRequest` without navigating, as in a typical single-page login, does not
-reach the app until the page navigates or a synchronized cookie changes on the app's side. Use the
-default store when the app needs the page's cookies right away.
+reach the app until a main-frame document is committed or a synchronized cookie changes on the app's
+side. Same-document navigations, such as `pushState` or a hash change, do not commit a main-frame
+document. Use the default store when the app needs the page's cookies right away.
+
+The sync identifies a cookie by name, domain and path, ignoring a leading dot, so a host-only cookie and
+a domain cookie with the same name and path count as one cookie. After a copy the other side may hold
+both variants, and deleting the cookie deletes both.
 
 Foundation reports both `SameSite=None` and a missing `SameSite` attribute as no policy, so
 ``HybridWebCookie/sameSite`` is `nil` for both, and such a cookie is written to the other side without a
