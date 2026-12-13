@@ -1,50 +1,34 @@
 import Foundation
 import HybridWebCore
 
-/// Which public key pins the live sessions of each identified data store use.
+/// Which public key pins each identified data store uses, fixed for the life of the process.
 ///
 /// WebKit asks for server trust only when it opens a new TLS connection, and every web view on a data
-/// store shares that store's connections and cache. If two sessions on one store had different pins,
-/// the pins of one could be skipped silently because the other already connected. Sessions on an
-/// identified store therefore have to agree on their pins, including on having none.
+/// store shares that store's connections and HTTP cache. Those outlive the sessions that created them:
+/// if a store were later used with other pins, a pooled connection or a cached response could skip
+/// them silently. The first session on an identified store therefore fixes the store's pins, including
+/// having none, and every later session on it must use the same pins, even after all earlier sessions
+/// closed.
 ///
 /// Non-persistent stores belong to a single session and are not registered.
 @MainActor
 package enum HybridWebPinRegistry {
-    private struct Entry {
-        let pins: Set<HybridWebPublicKeyPin>
-        var count: Int
-    }
+    private static var pinsByStore: [UUID: Set<HybridWebPublicKeyPin>] = [:]
 
-    private static var entries: [UUID: Entry] = [:]
-
-    /// Records one more session on `store` using `pins`.
+    /// Records that a session on `store` uses `pins`. The first registration of a store fixes its pins.
     ///
-    /// - Throws: ``HybridWebConfigurationError/conflictingPublicKeyPins`` when live sessions on the store
-    ///   use different pins. Host names are compared case-insensitively.
+    /// - Throws: ``HybridWebConfigurationError/conflictingPublicKeyPins`` when the store was registered
+    ///   earlier in the process with different pins. Host names are compared case-insensitively.
     package static func register(store: UUID, pins: Set<HybridWebPublicKeyPin>) throws(HybridWebConfigurationError) {
         let pins = Set(pins.map { pin in
             var pin = pin
             pin.host = pin.host.lowercased()
             return pin
         })
-        guard var entry = entries[store] else {
-            entries[store] = Entry(pins: pins, count: 1)
+        guard let registered = pinsByStore[store] else {
+            pinsByStore[store] = pins
             return
         }
-        guard entry.pins == pins else { throw .conflictingPublicKeyPins }
-        entry.count += 1
-        entries[store] = entry
-    }
-
-    /// Records that one session on `store` closed. The store is forgotten with its last session.
-    package static func unregister(store: UUID) {
-        guard var entry = entries[store] else { return }
-        if entry.count > 1 {
-            entry.count -= 1
-            entries[store] = entry
-        } else {
-            entries[store] = nil
-        }
+        guard registered == pins else { throw .conflictingPublicKeyPins }
     }
 }

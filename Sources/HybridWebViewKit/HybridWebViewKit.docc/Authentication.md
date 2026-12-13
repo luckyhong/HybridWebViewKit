@@ -91,10 +91,12 @@ connection that a pinned session then reuses without any check. Therefore:
 - A session with pins must use ``HybridWebDataStorePolicy/nonPersistent`` or
   ``HybridWebDataStorePolicy/identified(_:)``. With ``HybridWebDataStorePolicy/default`` the
   configuration fails to validate with ``HybridWebConfigurationError/publicKeyPinsRequireIsolatedDataStore``.
-- All open sessions on one identified store must use the same pins, and "no pins" counts as a set of
-  pins. Creating a session that disagrees with an open one throws
-  ``HybridWebConfigurationError/conflictingPublicKeyPins``. Close sessions you no longer need so the store
-  can be used with other pins.
+- An identified store has one set of pins for its whole life, and "no pins" counts as a set of pins.
+  The first session on the store in a process fixes it; creating a later session with other pins throws
+  ``HybridWebConfigurationError/conflictingPublicKeyPins``, even after every earlier session has closed,
+  because the store's connections and cache outlive its sessions. The HTTP cache is kept on disk, so
+  keep the same pins for the store across launches as well. To change the pins, use a new identifier, or
+  remove the store's data first.
 
 #### What pinning does not cover
 

@@ -97,8 +97,9 @@ before your ``HybridWebSession/authenticationHandler`` is asked. A failed pin ch
 and records ``HybridWebEvent/publicKeyPinMismatch(host:reason:)``; no host handler can overrule it.
 
 Because web views on one data store share TLS connections, a session with pins needs a data store of its
-own (``HybridWebDataStorePolicy/nonPersistent`` or ``HybridWebDataStorePolicy/identified(_:)``), and all
-open sessions on one identified store must use the same pins. Requests that bypass the web view's
+own (``HybridWebDataStorePolicy/nonPersistent`` or ``HybridWebDataStorePolicy/identified(_:)``), and an
+identified store keeps one set of pins for its whole life, across sessions and launches; to change the pins,
+use a new identifier or remove the store's data first. Requests that bypass the web view's
 delegates, such as those of a Service Worker, are not covered by pinning.
 
 Without a handler, the session supplies no credentials of its own; under default handling the system may

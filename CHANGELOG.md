@@ -19,7 +19,9 @@ All notable changes to this package are documented here. The project follows
   `HybridWebEvent.publicKeyPinMismatch(host:reason:)` with a `HybridWebPinFailureReason`. Pins are empty by default.
 - `HybridWebConfigurationError.invalidPublicKeyPin(_:)`, `.publicKeyPinsRequireIsolatedDataStore` (pins
   need a `.nonPersistent` or `.identified` data store) and `.conflictingPublicKeyPins` (thrown by the
-  session initializer when an open session on the same identified data store uses different pins).
+  session initializer when the same identified data store was used with different pins earlier in the
+  process, even by a session that has closed since; a store keeps one set of pins for its whole life, so
+  use a new identifier, or remove the store's data first, to change them).
 - Documentation: the Authentication Challenges article.
 
 ### Changed

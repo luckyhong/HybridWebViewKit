@@ -99,8 +99,8 @@ public final class HybridWebSession {
     ///   - plugins: Bridge plugins; only allowed in `HybridWebMode/hybrid(_:)` sessions.
     /// - Throws: Configuration problems, including `HybridWebConfigurationError/bridgePluginsRequireHybridMode`,
     ///   `HybridWebConfigurationError/invalidBridgeRegistration(_:)`, and
-    ///   `HybridWebConfigurationError/conflictingPublicKeyPins` when an open session on the same identified
-    ///   data store uses different public key pins.
+    ///   `HybridWebConfigurationError/conflictingPublicKeyPins` when the same identified data store was used
+    ///   with different public key pins earlier in the process, even by a session that has closed since.
     public init(
         configuration: HybridWebSessionConfiguration,
         plugins: [any HybridWebBridgePlugin] = []
@@ -170,7 +170,7 @@ public final class HybridWebSession {
         }
     }
 
-    /// Claims the pins of an identified data store for this session; ``close()`` releases the claim.
+    /// Checks this session's pins against the ones its identified data store was first used with.
     private static func registerPins(of configuration: HybridWebSessionConfiguration) throws(HybridWebConfigurationError) {
         if case .identified(let store) = configuration.dataStore {
             try HybridWebPinRegistry.register(store: store, pins: Set(configuration.navigation.publicKeyPins))
@@ -249,9 +249,6 @@ public final class HybridWebSession {
     /// Idempotent. The web view stays in whatever view hierarchy the host put it in.
     public func close() {
         guard !isClosed else { return }
-        if case .identified(let store) = configuration.dataStore {
-            HybridWebPinRegistry.unregister(store: store)
-        }
         contentLoadTask?.cancel()
         webView.stopLoading()
         observer?.invalidate()

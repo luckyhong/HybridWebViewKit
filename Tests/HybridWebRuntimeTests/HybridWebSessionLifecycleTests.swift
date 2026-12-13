@@ -234,25 +234,39 @@ final class HybridWebSessionLifecycleTests: RuntimeTestCase {
         var samePins = pinned
         samePins.navigation.publicKeyPins = [HybridWebPublicKeyPin(host: "API.example.com", sha256Base64: [hash])]
         let second = try HybridWebSession(configuration: samePins)
-        XCTAssertThrowsError(try HybridWebSession(configuration: unpinned)) { error in
-            XCTAssertEqual(error as? HybridWebConfigurationError, .conflictingPublicKeyPins)
-        }
+        assertConflict(unpinned)
 
-        // Closing twice releases the store only once; the second pinned session still holds it.
         first.close()
         first.close()
-        XCTAssertThrowsError(try HybridWebSession(configuration: unpinned)) { error in
-            XCTAssertEqual(error as? HybridWebConfigurationError, .conflictingPublicKeyPins)
-        }
-
         second.close()
-        let replacement = try HybridWebSession(configuration: unpinned)
-        // Now the unpinned set owns the store.
-        XCTAssertThrowsError(try HybridWebSession(configuration: pinned)) { error in
-            XCTAssertEqual(error as? HybridWebConfigurationError, .conflictingPublicKeyPins)
+        // The store's connections and cache outlive its sessions, so its pins stay fixed.
+        assertConflict(unpinned)
+        try HybridWebSession(configuration: samePins).close()
+    }
+
+    func testStoreFirstUsedWithoutPinsNeverAcceptsPins() throws {
+        guard #available(iOS 17, *) else { throw XCTSkip("Identified data stores need iOS 17") }
+        let store = UUID()
+        var unpinned = HybridWebSessionConfiguration.localDocument(html: "<p>unpinned</p>")
+        unpinned.dataStore = .identified(store)
+        var pinned = unpinned
+        pinned.navigation.publicKeyPins = [
+            HybridWebPublicKeyPin(host: "api.example.com", sha256Base64: [Data(repeating: 8, count: 32).base64EncodedString()]),
+        ]
+
+        try HybridWebSession(configuration: unpinned).close()
+        assertConflict(pinned)
+        try HybridWebSession(configuration: unpinned).close()
+    }
+
+    private func assertConflict(
+        _ configuration: HybridWebSessionConfiguration,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertThrowsError(try HybridWebSession(configuration: configuration), file: file, line: line) { error in
+            XCTAssertEqual(error as? HybridWebConfigurationError, .conflictingPublicKeyPins, file: file, line: line)
         }
-        replacement.close()
-        try HybridWebSession(configuration: pinned).close()
     }
 
     func testInvalidConfigurationThrows() {
