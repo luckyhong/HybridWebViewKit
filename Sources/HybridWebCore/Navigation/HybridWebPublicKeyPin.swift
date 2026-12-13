@@ -12,7 +12,8 @@ import Foundation
 public struct HybridWebPublicKeyPin: Sendable, Hashable {
     /// The pinned host name, compared case-insensitively and without a trailing dot.
     ///
-    /// A bare ASCII host name or IPv4 address: no scheme, path, port, whitespace or wildcard. Write an
+    /// A bare ASCII host name or IPv4 address: no scheme, path, port, whitespace, wildcard or empty label
+    /// (a leading dot, two dots in a row, or more than one trailing dot). Write an
     /// internationalized domain name in its punycode form (`xn--…`). Use ``includesSubdomains`` instead of
     /// a `*` wildcard. Validation fails with ``HybridWebConfigurationError/invalidPublicKeyPin(_:)`` otherwise.
     public var host: String
@@ -46,7 +47,9 @@ public struct HybridWebPublicKeyPin: Sendable, Hashable {
     /// Whether `host` is a bare ASCII host name; see ``host``.
     package static func isValidHost(_ host: String) -> Bool {
         let normalized = normalizedHost(host)
-        guard !normalized.isEmpty else { return false }
+        // No empty labels: a leading dot, consecutive dots or a second trailing dot would never match.
+        let labels = normalized.split(separator: ".", omittingEmptySubsequences: false)
+        guard !labels.contains(where: \.isEmpty) else { return false }
         // Printable ASCII only, which also excludes whitespace and control characters.
         return normalized.unicodeScalars.allSatisfy { scalar in
             (0x21...0x7E).contains(scalar.value) && scalar != "/" && scalar != ":" && scalar != "*"

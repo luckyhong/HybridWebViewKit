@@ -24,8 +24,8 @@ All notable changes to this package are documented here. The project follows
   `HybridWebEvent.publicKeyPinMismatch(host:reason:)` with a `HybridWebPinFailureReason`. Pins are empty
   by default.
 - `HybridWebConfigurationError.invalidPublicKeyPin(_:)` (a pin host that is not a bare ASCII host name,
-  for example with a scheme, path, port, whitespace, `*` or non-ASCII characters; write internationalized
-  names in punycode; or a missing or malformed hash), `.publicKeyPinsRequireIsolatedDataStore` (pins
+  for example with a scheme, path, port, whitespace, `*`, an empty label or non-ASCII characters; write
+  internationalized names in punycode; or a missing or malformed hash), `.publicKeyPinsRequireIsolatedDataStore` (pins
   need a `.nonPersistent` or `.identified` data store) and `.conflictingPublicKeyPins` (thrown by the
   session initializer when the same identified data store was used with different pins earlier in the
   process, even by a session that has closed since; a store keeps one set of pins for its whole life, so

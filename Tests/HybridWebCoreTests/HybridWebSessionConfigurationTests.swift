@@ -178,6 +178,10 @@ final class HybridWebSessionConfigurationTests: XCTestCase {
             "api.*.com",
             "bücher.example",
             "api.example.com\u{200B}",
+            "example.com..",
+            ".example.com",
+            "a..b.com",
+            "..",
         ]
         for host in hosts {
             expect(pinned([HybridWebPublicKeyPin(host: host, sha256Base64: [validHash])]),
@@ -186,7 +190,7 @@ final class HybridWebSessionConfigurationTests: XCTestCase {
     }
 
     func testPunycodeAndTrailingDotHostsAreAccepted() throws {
-        for host in ["xn--bcher-kva.example", "api.example.com.", "API.Example.COM", "127.0.0.1", "localhost"] {
+        for host in ["xn--bcher-kva.example", "xn--bcher-kva.xn--p1ai", "api.example.com.", "API.Example.COM", "127.0.0.1", "localhost"] {
             XCTAssertNoThrow(try pinned([HybridWebPublicKeyPin(host: host, sha256Base64: [validHash])]).validated(), host)
         }
     }

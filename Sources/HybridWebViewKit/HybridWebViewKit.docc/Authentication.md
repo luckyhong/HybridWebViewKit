@@ -78,7 +78,8 @@ configuration.navigation.publicKeyPins = [
 ```
 
 The host is a bare ASCII host name or IPv4 address, compared case-insensitively and without a trailing
-dot: no scheme, path, port, whitespace or `*` wildcard (set `includesSubdomains` instead). Write an
+dot: no scheme, path, port, whitespace, `*` wildcard (set `includesSubdomains` instead) or empty label,
+such as a leading dot or two dots in a row. Write an
 internationalized domain name in its punycode form, such as `xn--bcher-kva.example`. Other hosts fail
 validation with ``HybridWebConfigurationError/invalidPublicKeyPin(_:)``.
 
