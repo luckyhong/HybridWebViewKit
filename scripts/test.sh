@@ -9,6 +9,8 @@
 #   scripts/test.sh --all-os              once on every installed iOS version
 #
 # Set TEST_RUNNER_HYBRIDWEB_TEST_TIMEOUT_SCALE=<n> to multiply the tests' wait timeouts on slow machines.
+# Set HYBRIDWEB_SIM_LOG=1 to save the simulator's WebKit, RunningBoard and ExtensionKit log of each run to
+# .build/test-logs/ios-<version>-sim.log.gz, for stalls that only happen on CI runners.
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 PACKAGE_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd -P)
@@ -53,12 +55,29 @@ xcodebuild_on() {
         -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 300)
 }
 
+# Prints the host's load averages, so slow runs can be told apart from busy machines.
+report_load() {
+    echo "    $1: $(sysctl -n vm.loadavg) load average, $(sysctl -n hw.ncpu) CPUs"
+}
+
+# With HYBRIDWEB_SIM_LOG=1, saves the log of the WebKit processes, RunningBoard and ExtensionKit since $3.
+save_simulator_log() {
+    [ "${HYBRIDWEB_SIM_LOG:-}" = "1" ] || return 0
+    sim_log="$PACKAGE_DIR/.build/test-logs/ios-$2-sim.log.gz"
+    xcrun simctl spawn "$1" log show --start "$3" --style compact --predicate \
+        '(process == "xctest" OR process BEGINSWITH "com.apple.WebKit" OR process == "runningboardd") AND (subsystem BEGINSWITH "com.apple.WebKit" OR subsystem BEGINSWITH "com.apple.runningboard" OR subsystem BEGINSWITH "com.apple.extensionkit")' \
+        2>/dev/null | gzip -c >"$sim_log" || true
+    echo "    simulator log: $sim_log"
+}
+
 run_on() {
     udid="$1"; version="$2"; shift 2; name="$*"
     echo "==> iOS $version · $name"
+    run_started=$(date '+%Y-%m-%d %H:%M:%S')
     # Boot first and wait until the simulator is ready, so the first web view does not race the boot.
     xcrun simctl bootstatus "$udid" -b >/dev/null
     mkdir -p "$PACKAGE_DIR/.build/test-logs"
+    report_load "booted"
     log="$PACKAGE_DIR/.build/test-logs/ios-$version.log"
     warmup_log="$PACKAGE_DIR/.build/test-logs/ios-$version-warmup.log"
     if ! xcodebuild_on build-for-testing >"$log" 2>&1; then
@@ -71,6 +90,7 @@ run_on() {
     # starts for the first time: several seconds on a developer Mac, and on hosted CI runners it can stall
     # for over a minute without reaching the local server. Pay it in a throwaway test process so that no
     # real test is the first load. The outcome is reported but does not count.
+    report_load "warm-up starts"
     warmup_started=$(date +%s)
     if xcodebuild_on test-without-building -only-testing:HybridWebRuntimeTests/HostlessWebKitSmokeTests \
         >"$warmup_log" 2>&1; then
@@ -89,7 +109,9 @@ run_on() {
     for target in $ONLY; do
         set -- "$@" "-only-testing:$target"
     done
+    report_load "tests start"
     if xcodebuild_on "$@" >>"$log" 2>&1; then status=0; else status=$?; fi
+    save_simulator_log "$udid" "$version" "$run_started"
     grep -E "error:|Test Case '.*' failed|\*\* TEST" "$log" || true
     passed=$(grep -cE "Test Case '.*' passed" "$log" || true)
     failed=$(grep -cE "Test Case '.*' failed" "$log" || true)

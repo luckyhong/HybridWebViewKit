@@ -56,8 +56,10 @@ jobs:
         env:
           # Hosted runners start WebKit's processes far more slowly than a developer Mac.
           TEST_RUNNER_HYBRIDWEB_TEST_TIMEOUT_SCALE: "4"
+          # Keep the simulator's WebKit log: retried stalls pass the job but still need investigating.
+          HYBRIDWEB_SIM_LOG: "1"
       - name: Upload test logs
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-logs
