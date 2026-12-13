@@ -26,10 +26,12 @@ import HybridWebCore
 ///   `.identified` data stores (not verified on devices). With such a store, a cookie the page sets without
 ///   a main-frame commit, for example with `fetch`, reaches the app only at the next commit or the next
 ///   change on the app's side.
-/// - A cookie the other side does not store is recorded once per value as
-///   `HybridWebEvent.cookieSyncRejected(name:domain:)`, without its value, and that value is not written to
-///   that side again. A cookie the other side stores with other attributes is taken as it was stored; one
-///   that side holds with another value by the time the round checks counts as a change made there.
+/// - A cookie the other side does not store, or refuses to overwrite (it still holds the cookie it had
+///   before the write), is recorded once per value as `HybridWebEvent.cookieSyncRejected(name:domain:)`,
+///   without its value, and that value is not written to that side again. A cookie stored with other
+///   attributes is taken as stored. Any other value that side holds when the round checks counts as a
+///   change made there, except value rewrites the two stores repeat or apply inversely, which are taken as
+///   stored so that the stores settle.
 /// - Synchronization stops when you call ``stop()``, when the session closes, or when this object is
 ///   released. A stopped sync cannot be started again; create a new one.
 ///

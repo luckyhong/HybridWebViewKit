@@ -166,12 +166,13 @@ await sync.start()
 - **Changes** after that are copied as each side reports them: additions, changes and deletions. An
   expired cookie counts as deleted. When both sides changed the same cookie, the app's value wins again.
   `direction` limits the copying to one way (``HybridWebCookieSyncDirection``).
-- **Refused cookies.** A cookie the other side does not store is recorded once per value as
+- **Refused cookies.** A cookie the other side does not store, or refuses to overwrite (it still holds
+  the cookie it had before the write), is recorded once per value as
   ``HybridWebEvent/cookieSyncRejected(name:domain:)``, without its value, and that value is not written to
   that side again. A server that refreshes a cookie's expiry usually sends a new value, which is a new
-  attempt and, if refused, a new report. A cookie the other side stores with other attributes is taken as
-  it was stored; one that side holds with another value by the time the round checks counts as a change
-  made there.
+  attempt and, if refused, a new report. A cookie stored with other attributes is taken as stored. Any
+  other value that side holds when the round checks counts as a change made there, except value rewrites
+  the two stores repeat or apply inversely, which are taken as stored so that the stores settle.
 - **End.** Synchronization stops when you call ``HybridWebCookieSync/stop()``, when the session closes, or
   when the sync object is released. A stopped sync cannot be started again.
 - **Non-persistent sessions.** Synchronizing a ``HybridWebDataStorePolicy/nonPersistent`` session with
