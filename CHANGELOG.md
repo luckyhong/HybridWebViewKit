@@ -56,12 +56,17 @@ All notable changes to this package are documented here. The project follows
   inherit it, so a popup's own windows load inside it), `opener`, `popups` and `isPopup`. A popup is
   in browser mode with no bridge, is judged by the opener's navigation rules, shares the opener's data
   store, cookies and public key pins, and takes the opener's dialog presenter, download, route and
-  authentication handlers and external URL opener. `window.open()` without an address opens
+  authentication handlers and external URL opener. It shows its own page's title, whatever the opener's
+  title policy. A hybrid opener's `untrustedNavigationInHybridMode` (`.cancel` or `.openExternally`)
+  also applies, with the opener's trusted origins, to every main-frame navigation of its popups, such as
+  setting the location of a window opened as `about:blank`. `window.open()` without an address opens
   `about:blank`. Pages must open windows during a user gesture; `javaScriptCanOpenWindowsAutomatically`
   stays off. Without a presenter the request loads in the opener's web view. The session ends a popup
   in one way, calling `dismiss(popup:)` once and then closing it: when its page calls `window.close()`
   (no `HybridWebSessionActivity.closeRequested` is sent for popups), when its opener closes, and when its
-  first navigation is refused (`.openExternally` and `.route` hand-offs still happen). A popup the host
+  first navigation, or a redirect of it, is refused before a page was committed (`.openExternally` and
+  `.route` hand-offs still happen). A presenter that closes the popup in `present(popup:openedBy:)` makes
+  `window.open` return `null`. A popup the host
   closes with `close()` is not dismissed. Diagnostics: `HybridWebEvent.popup(_:)` with
   `HybridWebPopupEvent.opened`, `.fellBackToCurrentView` and `.closedBeforeFirstNavigation`. The default
   stays `.loadInCurrentView`.
@@ -71,8 +76,9 @@ All notable changes to this package are documented here. The project follows
   button on the left; the sheet shows the popup page's title, or its host. The close button and swiping
   the sheet down close the popup. A popup's controller never loads its session and ignores close
   requests, which its presenter handles. If the popup would use the opener controller's built-in download
-  handler, the popup's controller gets its own. Sessions that keep the default new-window behavior are
-  unaffected.
+  handler, the popup's controller gets its own. When UIKit refuses the presentation, for example because
+  the controller is not in a window, the popup is closed. Sessions that keep the default new-window
+  behavior are unaffected.
 - Documentation and Example: popup windows in the Security Model and Migrating from WKWebView articles,
   and a Popup windows demo.
 

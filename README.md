@@ -46,6 +46,10 @@ splits those concerns and makes trust explicit:
   per **origin, frame and method**. The origin comes from WebKit, never from the message payload.
 - **Authentication and pinning.** Answer HTTP authentication and client certificate challenges with
   your own handler, and pin servers' public keys; a failed pin check cannot be overruled.
+- **Cookies.** Read, write and delete the cookies of a session's data store, and keep chosen domains
+  synchronized both ways with the app's `HTTPCookieStorage`.
+- **Popup windows.** `window.open` and `target="_blank"` can open child sessions shown as sheets, for
+  sign-in windows that report back to their opener; popups never get a bridge and follow the opener's rules.
 - **A robust bridge.** Versioned wire protocol, handshake, size and depth limits, rate limiting,
   timeouts, and cancellation of every pending call when the page changes. Every call is answered
   exactly once; internal errors never leak details to the page.

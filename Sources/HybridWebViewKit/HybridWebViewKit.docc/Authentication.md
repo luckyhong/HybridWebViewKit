@@ -190,6 +190,13 @@ reach the app until a main-frame document is committed or a synchronized cookie 
 side. Same-document navigations, such as `pushState` or a hash change, do not commit a main-frame
 document. Use the default store when the app needs the page's cookies right away.
 
+A popup window shares its opener's data store, so its cookies are the opener's, but the sync reacts only
+to its own session's main-frame commits. With a non-persistent or identified store, a cookie set inside a
+popup, such as by a login page shown there, therefore reaches the app on the opener's next main-frame
+commit or the next change of a synchronized cookie on the app's side, not when the popup's page commits.
+To pick up such cookies as soon as the popup navigates, start a ``HybridWebCookieSync`` with the same
+domains for the popup's session as well, for example in ``HybridWebPopupPresenting/present(popup:openedBy:)``.
+
 The sync identifies a cookie by name, domain and path, ignoring a leading dot, so a host-only cookie and
 a domain cookie with the same name and path count as one cookie. After a copy the other side may hold
 both variants, and deleting the cookie deletes both.
