@@ -57,9 +57,11 @@ package struct HybridWebCookieSyncPlanner {
     /// Normalized state each side is expected to hold; `nil` until the initial alignment.
     private var nativeSnapshot: Store?
     private var webSnapshot: Store?
-    /// Writes planned in the last round, checked against the stores in `recordObserved`.
+    /// Writes and deletions planned in the last round, checked against the stores in `recordObserved`.
     private var pendingToWeb: [HybridWebCookie] = []
     private var pendingToNative: [HybridWebCookie] = []
+    private var pendingDeleteFromWeb: [HybridWebCookieKey] = []
+    private var pendingDeleteFromNative: [HybridWebCookieKey] = []
     /// Normalized cookies each side refused to store; never written to that side again.
     private var rejectedByWeb: Set<HybridWebCookie> = []
     private var rejectedByNative: Set<HybridWebCookie> = []
@@ -134,9 +136,14 @@ package struct HybridWebCookieSyncPlanner {
         return finish(plan, native: nativeEntries, web: webEntries)
     }
 
-    /// Replaces both snapshots with the stores' actual state after the planned writes, and returns the
-    /// planned cookies a store refused, that is, whose key it does not hold. A cookie a store holds with
-    /// a different value was rewritten, not refused; its rewritten value becomes the snapshot.
+    /// Checks the last round's writes and deletions against the stores' state after them, and returns the
+    /// planned cookies a store refused, that is, whose key it does not hold.
+    ///
+    /// Only the target side's snapshot entries for the keys written or deleted in the last round take the
+    /// observed state: a refused cookie is recorded as absent (and never deleted at its source), and a
+    /// cookie a store holds with a different value was rewritten, not refused, so its rewritten value
+    /// becomes the snapshot. Every other entry keeps the state expected before the round, so a change
+    /// either store made while the round ran is still seen, and copied, by the next round.
     @discardableResult
     package mutating func recordObserved(
         native: [HybridWebCookie],
@@ -156,10 +163,16 @@ package struct HybridWebCookieSyncPlanner {
                 newlyRejected.append(cookie)
             }
         }
+        for key in pendingToWeb.map(\.key) + pendingDeleteFromWeb {
+            webSnapshot?[key] = webEntries[key]?.normalized
+        }
+        for key in pendingToNative.map(\.key) + pendingDeleteFromNative {
+            nativeSnapshot?[key] = nativeEntries[key]?.normalized
+        }
         pendingToWeb = []
         pendingToNative = []
-        nativeSnapshot = nativeEntries.mapValues(\.normalized)
-        webSnapshot = webEntries.mapValues(\.normalized)
+        pendingDeleteFromWeb = []
+        pendingDeleteFromNative = []
         return newlyRejected.sorted(by: Self.inKeyOrder)
     }
 
@@ -241,6 +254,8 @@ package struct HybridWebCookieSyncPlanner {
         webSnapshot = Self.applying(sorted.toWeb, deleting: sorted.deleteFromWeb, to: web.mapValues(\.normalized))
         pendingToWeb = sorted.toWeb
         pendingToNative = sorted.toNative
+        pendingDeleteFromWeb = sorted.deleteFromWeb
+        pendingDeleteFromNative = sorted.deleteFromNative
         return sorted
     }
 

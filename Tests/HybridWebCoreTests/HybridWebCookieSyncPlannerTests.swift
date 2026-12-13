@@ -157,6 +157,35 @@ final class HybridWebCookieSyncPlannerTests: XCTestCase {
         XCTAssertEqual(planner.plan(native: [cookie("a", "1"), written], web: [cookie("a", "1"), rewritten], now: now), .empty)
     }
 
+    func testChangeDuringRoundIsCopiedNextRound() {
+        var planner = aligned([cookie("a", "1")])
+        let plan = planner.plan(native: [cookie("a", "2")], web: [cookie("a", "1")], now: now)
+        XCTAssertEqual(plan, HybridWebCookieSyncPlan(toWeb: [cookie("a", "2")]))
+
+        // While the round wrote `a`, the native side gained `x` and the web side gained `y`.
+        planner.recordObserved(
+            native: [cookie("a", "2"), cookie("x", "1")],
+            web: [cookie("a", "2"), cookie("y", "1")],
+            now: now
+        )
+        let next = planner.plan(
+            native: [cookie("a", "2"), cookie("x", "1")],
+            web: [cookie("a", "2"), cookie("y", "1")],
+            now: now
+        )
+        XCTAssertEqual(next, HybridWebCookieSyncPlan(toWeb: [cookie("x", "1")], toNative: [cookie("y", "1")]))
+    }
+
+    func testDeletionDuringRoundIsCopiedNextRound() {
+        var planner = aligned([cookie("a", "1"), cookie("b", "1")])
+        XCTAssertEqual(planner.plan(native: [cookie("a", "1"), cookie("b", "1")], web: [cookie("a", "1"), cookie("b", "1")], now: now), .empty)
+
+        // `b` disappeared from the web side between the round's two reads.
+        planner.recordObserved(native: [cookie("a", "1"), cookie("b", "1")], web: [cookie("a", "1")], now: now)
+        let next = planner.plan(native: [cookie("a", "1"), cookie("b", "1")], web: [cookie("a", "1")], now: now)
+        XCTAssertEqual(next, HybridWebCookieSyncPlan(deleteFromNative: [cookie("b", "1").key]))
+    }
+
     func testDuplicateKeyChoiceIgnoresReadOrder() {
         // Host-only and domain cookies with the same name and path share one key.
         let hostOnly = cookie("sid", "9")
