@@ -5,6 +5,16 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+### Changed
+- The example app was rebuilt as a catalog with an interactive, offline demo for every feature, grouped by
+  topic, with an About sheet, a shared event log and a `-DemoID` launch argument. The popup, external sign-in
+  and SwiftUI demos are part of it. New or changed public features now come with a demo (see
+  `CONTRIBUTING.md`).
+- `HybridWebDemoTests` now tests the bridge demo's `GreetingPlugin` (`hello`, `countdown` with the
+  `greeting.tick` event, `wait` and `fail`) and compiles the plugin into the test bundle instead of loading
+  the app. `Example/BrowserPreview` runs the same demo page against the mock, and
+  `Example/BrowserPreview/greeting.d.ts` types the plugin.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

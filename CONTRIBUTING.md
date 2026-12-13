@@ -43,7 +43,24 @@ node JavaScript/scripts/build.mjs --check # the bundled SDK matches its sources
 ```
 
 The example app lives in `Example/` and is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen)
-from `Example/project.yml`. Run `xcodegen generate` in `Example/` after changing that file.
+from `Example/project.yml`. Run `xcodegen generate` in `Example/` after changing that file or after adding,
+removing or renaming files in the app. Build it with:
+
+```bash
+xcodebuild build -project Example/HybridWebDemo.xcodeproj -scheme HybridWebDemo \
+  -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+```
+
+## Example app
+
+The example app has an interactive demo for every public feature, and it is part of the documentation.
+**A pull request that adds or changes a public feature must also add or update its demo** in
+`Example/HybridWebDemo`: one file under `Demos/<Category>/` plus one line in `DemoCatalog.swift`, and a row
+in the table of [`Example/README.md`](Example/README.md), which describes the steps. Demos must run offline:
+serve pages from a virtual host or from the app's local HTTP server. Check the demo in light and dark mode
+before opening the pull request. Bug fixes and internal changes don't need a demo. When you change the bridge
+demo's `GreetingPlugin`, update its tests in `Example/HybridWebDemoTests` and its mirror in
+`Example/BrowserPreview` (mock handlers and `greeting.d.ts`) in the same pull request.
 
 ## Design principles
 
