@@ -37,6 +37,8 @@ final class DemoEventLog: HybridWebObservabilitySink {
             "download \(phase.rawValue) \(url)"
         case .publicKeyPinMismatch(let host, let reason):
             "public key pin mismatch for \(host): \(reason)"
+        case .cookieSyncRejected(let name, let domain):
+            "cookie \(name) for \(domain) not stored by the other side"
         case .sessionClosed:
             "session closed"
         }

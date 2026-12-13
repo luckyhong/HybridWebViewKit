@@ -32,6 +32,23 @@ All notable changes to this package are documented here. The project follows
   Within a running process, use a new identifier to change them; to reuse an identifier with other pins in
   a later launch, remove the store's data first).
 - Documentation: the Authentication Challenges article.
+- Cookies of a session's website data store: `HybridWebSession.cookies(for:)` (all cookies, or those a
+  request to the URL would carry), `setCookie(_:)` (returns `false` for a cookie with an empty name or
+  domain, or one Foundation cannot represent) and `deleteCookies(where:)`. `HybridWebCookie` gains
+  `init(_:)` from an `HTTPCookie` and `isApplicable(to:)`. The default data store, and so its cookies, is
+  shared by every session that uses it.
+- `HybridWebCookieSync` keeps the cookies of selected domains (`HybridWebCookieDomain`: `.exact` or
+  `.domainAndSubdomains`) equal between an `HTTPCookieStorage` and a session's data store, in both
+  directions or one (`HybridWebCookieSyncDirection`). HTTP-only cookies are left alone unless
+  `includesHTTPOnlyCookies` is set. `start()` aligns both sides first, with the app's value winning
+  conflicts; afterwards additions, changes and deletions are copied as each side reports them, and once
+  more on every main-frame commit. On the iOS 18.3 and 26.0 simulators WebKit reported no cookie changes
+  for `.nonPersistent` and `.identified` data stores (not verified on devices); with those stores a cookie
+  the page sets without navigating, for example with `fetch`, reaches the app only at the next main-frame
+  commit or the next change on the app's side. A cookie the other side does not store or refuses to
+  overwrite is recorded once per value as `HybridWebEvent.cookieSyncRejected(name:domain:)`, without its
+  value, and that value is not retried. Synchronization stops with `stop()`, when the session closes, or when the object is released.
+  Without a sync object nothing is synchronized.
 
 ### Changed
 - After `HybridWebSession.close()`, the web view keeps an internal navigation delegate that cancels every
@@ -39,8 +56,8 @@ All notable changes to this package are documented here. The project follows
   Before, the closed session removed its navigation delegate, so a load started on the web view afterwards
   ran unchecked. `close()` also sets `authenticationHandler` to `nil`.
 - Source-breaking for exhaustive `switch` statements: new cases `HybridWebEvent.publicKeyPinMismatch(host:reason:)`,
-  `HybridWebConfigurationError.invalidPublicKeyPin(_:)`, `.publicKeyPinsRequireIsolatedDataStore` and
-  `.conflictingPublicKeyPins`.
+  `HybridWebEvent.cookieSyncRejected(name:domain:)`, `HybridWebConfigurationError.invalidPublicKeyPin(_:)`,
+  `.publicKeyPinsRequireIsolatedDataStore` and `.conflictingPublicKeyPins`.
 
 ### Fixed
 - A download without `Content-Length` that grew past `HybridWebDownloadPolicy.maxBytes` while still
