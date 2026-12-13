@@ -173,11 +173,28 @@ package struct HybridWebCookieSyncPlanner {
                   domains.contains(where: { $0.matches(cookieDomain: cookie.domain) })
             else { continue }
             let normalized = cookie.normalized()
-            if entries[normalized.key] == nil {
-                entries[normalized.key] = Entry(original: cookie, normalized: normalized)
+            if let existing = entries[normalized.key], !Self.prefers(cookie, over: existing.original) {
+                continue
             }
+            entries[normalized.key] = Entry(original: cookie, normalized: normalized)
         }
         return entries
+    }
+
+    /// Picks one of two cookies a store holds under the same key (for example a host-only `example.com`
+    /// cookie and a `.example.com` cookie), independent of the order the store returns them in.
+    ///
+    /// Prefers, in turn: the domain with a leading dot (the broader cookie an app injects), the larger
+    /// value, the later expiry (a session cookie, with no expiry, loses to any dated one), and finally the
+    /// larger textual description, so that any two distinct cookies are ordered.
+    private static func prefers(_ lhs: HybridWebCookie, over rhs: HybridWebCookie) -> Bool {
+        let lhsDotted = lhs.domain.hasPrefix(".")
+        if lhsDotted != rhs.domain.hasPrefix(".") { return lhsDotted }
+        if lhs.value != rhs.value { return lhs.value > rhs.value }
+        if lhs.expiresAt != rhs.expiresAt {
+            return (lhs.expiresAt ?? .distantPast) > (rhs.expiresAt ?? .distantPast)
+        }
+        return String(describing: lhs) > String(describing: rhs)
     }
 
     /// Keys added, changed or removed in `current` relative to `snapshot`.

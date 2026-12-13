@@ -157,6 +157,18 @@ final class HybridWebCookieSyncPlannerTests: XCTestCase {
         XCTAssertEqual(planner.plan(native: [cookie("a", "1"), written], web: [cookie("a", "1"), rewritten], now: now), .empty)
     }
 
+    func testDuplicateKeyChoiceIgnoresReadOrder() {
+        // Host-only and domain cookies with the same name and path share one key.
+        let hostOnly = cookie("sid", "9")
+        let dotted = cookie("sid", "1", domain: ".example.com")
+        for native in [[hostOnly, dotted], [dotted, hostOnly]] {
+            var planner = makePlanner()
+            XCTAssertEqual(planner.initialPlan(native: native, web: [], now: now), HybridWebCookieSyncPlan(toWeb: [dotted]))
+            planner.recordObserved(native: native, web: [dotted], now: now)
+            XCTAssertEqual(planner.plan(native: native.reversed(), web: [dotted], now: now), .empty)
+        }
+    }
+
     func testDirectionNativeToWebNeverWritesNative() {
         var planner = makePlanner(direction: .nativeToWeb)
         let initial = planner.initialPlan(native: [cookie("a", "1")], web: [cookie("a", "2"), cookie("b", "1")], now: now)
