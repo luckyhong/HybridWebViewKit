@@ -8,9 +8,11 @@ import XCTest
 class RuntimeTestCase: XCTestCase {
     var server: LocalHTTPServer!
     private var sessions: [HybridWebSession] = []
+    private var host: VisibleWebViewHost!
 
     override func setUp() async throws {
         try await super.setUp()
+        host = VisibleWebViewHost()
         server = LocalHTTPServer()
         try await server.start()
     }
@@ -18,6 +20,8 @@ class RuntimeTestCase: XCTestCase {
     override func tearDown() async throws {
         sessions.forEach { $0.close() }
         sessions.removeAll()
+        host.removeAll()
+        host = nil
         server.stop()
         server = nil
         try await super.tearDown()
@@ -36,6 +40,7 @@ class RuntimeTestCase: XCTestCase {
     ) throws -> HybridWebSession {
         let session = try HybridWebSession(configuration: configuration, plugins: plugins)
         sessions.append(session)
+        host.show(session.webView)
         return session
     }
 

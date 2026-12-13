@@ -9,9 +9,11 @@ import XCTest
 final class HybridWebCapabilitiesIntegrationTests: XCTestCase {
     private var server: LocalHTTPServer!
     private var session: HybridWebSession?
+    private var host: VisibleWebViewHost!
 
     override func setUp() async throws {
         try await super.setUp()
+        host = VisibleWebViewHost()
         server = LocalHTTPServer()
         try await server.start()
         server.route("/app", response: .html("<!doctype html><title>Page title</title><p>app</p>"))
@@ -21,6 +23,8 @@ final class HybridWebCapabilitiesIntegrationTests: XCTestCase {
     override func tearDown() async throws {
         session?.close()
         session = nil
+        host.removeAll()
+        host = nil
         server.stop()
         server = nil
         try await super.tearDown()
@@ -38,6 +42,7 @@ final class HybridWebCapabilitiesIntegrationTests: XCTestCase {
         configuration.observability = events
         let session = try HybridWebSession(configuration: configuration, plugins: plugins.all)
         self.session = session
+        host.show(session.webView)
         session.load()
         do {
             try await session.waitForFinish()

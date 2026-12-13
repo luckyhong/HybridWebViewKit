@@ -5,7 +5,8 @@ import XCTest
 /// Proves that WKWebView works inside a host-less simulator test process.
 ///
 /// Every runtime integration test depends on this: if WebKit could not load pages here,
-/// package tests would need an application host instead.
+/// package tests would need an application host instead. The web view is shown in a window like the
+/// other integration tests' (see ``VisibleWebViewHost``).
 @MainActor
 final class HostlessWebKitSmokeTests: XCTestCase {
     func testWebViewLoadsPageFromLocalServer() async throws {
@@ -15,6 +16,9 @@ final class HostlessWebKitSmokeTests: XCTestCase {
         defer { server.stop() }
 
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        let host = VisibleWebViewHost()
+        host.show(webView)
+        defer { host.removeAll() }
         let delegate = NavigationRecorder()
         webView.navigationDelegate = delegate
 
