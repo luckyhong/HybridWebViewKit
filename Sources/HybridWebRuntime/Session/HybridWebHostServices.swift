@@ -61,6 +61,9 @@ public protocol HybridWebPopupPresenting: AnyObject {
     ///
     /// Do not call ``HybridWebSession/load()`` on the popup: WebKit already loads the requested page into
     /// it.
+    ///
+    /// A presenter that cannot show the popup can call ``HybridWebSession/close()`` on it before returning.
+    /// The page's `window.open` then returns `null`, and no `HybridWebPopupEvent/opened` event is recorded.
     func present(popup: HybridWebSession, openedBy opener: HybridWebSession)
     /// Removes `popup` from the screen. The session closes the popup right after this call returns, so
     /// calling ``HybridWebSession/close()`` here is allowed but not needed.

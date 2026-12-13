@@ -66,7 +66,7 @@ All notable changes to this package are documented here. The project follows
   (no `HybridWebSessionActivity.closeRequested` is sent for popups), when its opener closes, and when its
   first navigation, or a redirect of it, is refused before a page was committed (`.openExternally` and
   `.route` hand-offs still happen). A presenter that closes the popup in `present(popup:openedBy:)` makes
-  `window.open` return `null`. A popup the host
+  `window.open` return `null`, and no `.opened` event is recorded. A popup the host
   closes with `close()` is not dismissed. Diagnostics: `HybridWebEvent.popup(_:)` with
   `HybridWebPopupEvent.opened`, `.fellBackToCurrentView` and `.closedBeforeFirstNavigation`. The default
   stays `.loadInCurrentView`.

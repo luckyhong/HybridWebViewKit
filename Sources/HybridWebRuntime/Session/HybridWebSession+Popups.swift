@@ -119,9 +119,11 @@ extension HybridWebSession {
         }
         popups.append(popup)
         presenter.present(popup: popup, openedBy: self)
+        // A presenter that could not show the popup closes it; the page then gets no window, and nothing
+        // opened.
+        guard !popup.isClosed else { return nil }
         record(.popup(.opened))
-        // A presenter that could not show the popup closes it; the page then gets no window.
-        return popup.isClosed ? nil : popup.webView
+        return popup.webView
     }
 
     /// Loads a popup's request in this session's web view, after the policy decision in progress.

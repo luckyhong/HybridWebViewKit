@@ -389,12 +389,12 @@ final class HybridWebViewControllerTests: XCTestCase {
         try await opener.waitForState { $0.phase == .finished && $0.url?.path == "/opener" }
 
         try await click("open", in: opener)
-        try await waitUntil("the popup is opened") { sink.events.contains(.popup(.opened)) }
+        try await waitUntil("the popup is closed") { sink.events.contains(.sessionClosed) }
 
         XCTAssertNil(controller.presentedViewController)
         XCTAssertTrue(controller.presentedPopups.isEmpty, "the record of the refused presentation is dropped")
         XCTAssertTrue(opener.popups.isEmpty, "the popup is closed instead of living on unseen")
-        XCTAssertTrue(sink.events.contains(.sessionClosed))
+        XCTAssertFalse(sink.events.contains(.popup(.opened)), "a popup that was never shown is not reported as opened")
         XCTAssertEqual(opener.state.phase, .finished, "the opener stays open")
         try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertFalse(server.receivedRequests.contains { $0.path == "/child" }, "the popup's page never loads")
