@@ -47,6 +47,10 @@ All notable changes to this package are documented here. The project follows
   transferring was cancelled but never reported, and its partial file was left behind: WebKit does not
   call the download delegate after the app cancels a download. It is now reported as
   `HybridWebError.downloadTooLarge(url:)` once the cancellation completes, after the file is removed.
+- `HybridWebSession.close()` cancelled downloads in progress without telling the download handler and left
+  their partial files behind. Each is now reported through `downloadDidFail(_:session:)` with a
+  `.cancelled` error (or `downloadTooLarge` if it was already being stopped for size) after its file is
+  removed. A destination the handler returns after `close()` is no longer used, so no file is created.
 
 ## [0.2.0] - 2026-12-12
 

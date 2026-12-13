@@ -159,6 +159,49 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
         try await assertDownloadIsRefusedAsTooLarge(link: "streaming", fileName: "streaming.txt")
     }
 
+    func testCloseCancelsDownloadInProgress() async throws {
+        let handler = FakeDownloadHandler()
+        let session = try await loadStart { $0.downloads = HybridWebDownloadPolicy(isEnabled: true, maxBytes: nil) }
+        session.downloadHandler = handler
+        let partial = handler.directory.appendingPathComponent("streaming.txt")
+        try await click("streaming", in: session)
+        try await waitUntil("the partial file exists") { FileManager.default.fileExists(atPath: partial.path) }
+        session.close()
+        XCTAssertEqual(handler.failures.map(\.category), [.cancelled], "close reports the download as cancelled")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path), "partial files are removed")
+    }
+
+    func testCloseWhileDestinationIsPendingCancelsDownload() async throws {
+        let handler = GatedDownloadHandler()
+        let session = try await loadStart { $0.downloads = HybridWebDownloadPolicy(isEnabled: true, maxBytes: nil) }
+        session.downloadHandler = handler
+        try await click("streaming", in: session)
+        try await handler.asked.value()
+        session.close()
+        XCTAssertEqual(handler.failures.map(\.category), [.cancelled], "close reports the download as cancelled")
+        handler.gate.send()
+        try await handler.answered.value()
+        await Task.yield()
+        XCTAssertEqual(handler.failures.count, 1, "the download is reported once")
+        let file = handler.directory.appendingPathComponent("streaming.txt")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "a destination decided after close is not used")
+    }
+
+    /// Polls `condition` every 20 ms until it holds, failing after `timeout` seconds (scaled).
+    private func waitUntil(
+        _ description: String,
+        timeout: TimeInterval = 10,
+        _ condition: () -> Bool
+    ) async throws {
+        let deadline = Date().addingTimeInterval(timeout * TestTimeouts.scale)
+        while !condition() {
+            guard Date() < deadline else {
+                throw ConditionTimeout(description: "timed out waiting until \(description)")
+            }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
     private func assertDownloadIsRefusedAsTooLarge(link: String, fileName: String) async throws {
         let handler = FakeDownloadHandler()
         let session = try await loadStart { $0.downloads = HybridWebDownloadPolicy(isEnabled: true, maxBytes: 1_024) }
@@ -194,6 +237,38 @@ private final class FakeRouter: HybridWebRouteHandling {
     func route(_ url: URL, from session: HybridWebSession) -> Bool {
         routed.send(url)
         return true
+    }
+}
+
+private struct ConditionTimeout: Error, CustomStringConvertible {
+    let description: String
+}
+
+/// Saves downloads like ``FakeDownloadHandler`` but only answers `destination` once `gate` is sent.
+@MainActor
+private final class GatedDownloadHandler: HybridWebDownloadHandling {
+    let directory: URL
+    let asked = TestSignal<Void>()
+    let gate = TestSignal<Void>()
+    let answered = TestSignal<Void>()
+    private(set) var failures: [HybridWebError] = []
+
+    init() {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    func destination(forSuggestedFilename filename: String, response: URLResponse, session: HybridWebSession) async -> URL? {
+        asked.send()
+        _ = try? await gate.value(timeout: 30)
+        answered.send()
+        return directory.appendingPathComponent(filename)
+    }
+
+    func downloadDidFinish(at fileURL: URL, session: HybridWebSession) {}
+
+    func downloadDidFail(_ error: HybridWebError, session: HybridWebSession) {
+        failures.append(error)
     }
 }
 

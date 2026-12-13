@@ -258,6 +258,9 @@ public final class HybridWebSession {
     /// one that cancels every navigation action, navigation response and authentication challenge, so a
     /// load started on the web view later cannot skip the session's public key pins.
     ///
+    /// Each download still in progress has its partial file removed and is reported to the
+    /// ``downloadHandler`` through `downloadDidFail(_:session:)` before `close()` returns.
+    ///
     /// The web view stays in whatever view hierarchy the host put it in, but that cancelling delegate lives
     /// only as long as the session: keep the session for as long as you keep its web view.
     public func close() {
