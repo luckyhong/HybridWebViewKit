@@ -7,6 +7,8 @@ import WebKit
 /// ``HybridWebDownloadPolicy/maxBytes`` is enforced three times: against the announced
 /// `Content-Length`, while bytes arrive, and on the finished file. A download over the limit is
 /// reported once as ``HybridWebError/downloadTooLarge(url:)``, after its partial file is removed.
+/// Closing the session cancels the downloads in progress the same way: each is reported once, as
+/// cancelled, after its partial file is removed.
 @MainActor
 final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
     weak var session: HybridWebSession?
@@ -29,14 +31,33 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
         session.record(.download(url: HybridWebRedactedURL(download.originalRequest?.url), phase: .started))
     }
 
+    /// Cancels every download in progress, removes its partial file and reports it to the handler.
+    ///
+    /// WebKit does not call the delegate for a download the app cancels, so this is the only report:
+    /// ``HybridWebError/downloadTooLarge(url:)`` for a download already being cancelled for size,
+    /// otherwise a ``HybridWebErrorCategory/cancelled`` error.
     func cancelAll() {
-        let downloads = active.values
+        let downloads = active
+        let files = destinations
+        let tooLarge = cancelledForSize
         active.removeAll()
         destinations.removeAll()
         progressObservations.removeAll()
         oversized.removeAll()
         cancelledForSize.removeAll()
-        downloads.forEach { $0.cancel(nil) }
+        for (key, download) in downloads {
+            let destination = files[key]
+            if let destination {
+                Self.removeFile(destination)
+            }
+            // A download that finishes before the cancellation reaches WebKit writes its file again.
+            download.cancel { _ in
+                if let destination {
+                    Self.removeFile(destination)
+                }
+            }
+            reportCancelled(download, tooLarge: tooLarge.contains(key))
+        }
     }
 
     func download(
@@ -66,7 +87,13 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
                 response: response,
                 session: session
             )
-            if let self, let destination {
+            // Closing the session while the handler chose a destination already cancelled and
+            // reported the download; WebKit would still create the file.
+            guard let self, self.active[key] != nil else {
+                completionHandler(nil)
+                return
+            }
+            if let destination {
                 self.destinations[key] = destination
                 if let maxBytes {
                     self.observeProgress(of: download, maxBytes: maxBytes)
@@ -187,6 +214,16 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
         let url = download.originalRequest?.url
         session.record(.download(url: HybridWebRedactedURL(url), phase: .failed))
         session.downloadHandler?.downloadDidFail(.downloadTooLarge(url: url), session: session)
+    }
+
+    private func reportCancelled(_ download: WKDownload, tooLarge: Bool) {
+        guard let session else { return }
+        let url = download.originalRequest?.url
+        let error = tooLarge
+            ? HybridWebError.downloadTooLarge(url: url)
+            : HybridWebError(category: .cancelled, domain: NSURLErrorDomain, code: NSURLErrorCancelled, failingURL: HybridWebRedactedURL(url))
+        session.record(.download(url: HybridWebRedactedURL(url), phase: tooLarge ? .failed : .cancelled))
+        session.downloadHandler?.downloadDidFail(error, session: session)
     }
 
     private static func fileSize(at url: URL) -> Int64? {
