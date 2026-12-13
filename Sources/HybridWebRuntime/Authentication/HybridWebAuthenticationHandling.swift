@@ -27,7 +27,7 @@ public struct HybridWebAuthenticationResponse: Sendable {
 ///
 /// The session asks its handler for every challenge of its web view and its downloads, except that a
 /// server trust challenge for a pinned host that fails the pin check is cancelled without asking. See
-/// ``HybridWebNavigationConfiguration/publicKeyPins``.
+/// `HybridWebNavigationConfiguration/publicKeyPins`.
 @MainActor
 public protocol HybridWebAuthenticationChallengeHandling: AnyObject {
     /// Returns `nil` to have no opinion: the next handler in a chain, or the system, decides instead.

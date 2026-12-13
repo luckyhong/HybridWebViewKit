@@ -76,6 +76,14 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
         }
     }
 
+    func download(
+        _ download: WKDownload,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        HybridWebAuthenticationDispatcher.answer(challenge, in: session, completionHandler: completionHandler)
+    }
+
     func downloadDidFinish(_ download: WKDownload) {
         let key = ObjectIdentifier(download)
         progressObservations[key] = nil

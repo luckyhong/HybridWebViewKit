@@ -66,6 +66,25 @@ package struct HybridWebAuthenticationDispatcher {
 }
 
 extension HybridWebAuthenticationDispatcher {
+    /// Answers a WebKit challenge for `session` by calling `completionHandler` exactly once.
+    ///
+    /// Without a session (it was released) the challenge is cancelled: pins may apply to it, and nothing
+    /// is left to show the result.
+    static func answer(
+        _ challenge: URLAuthenticationChallenge,
+        in session: HybridWebSession?,
+        completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        guard let session, !session.isClosed else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        Task { @MainActor in
+            let response = await HybridWebAuthenticationDispatcher().respond(to: challenge, in: session)
+            completionHandler(response.disposition, response.credential)
+        }
+    }
+
     /// Evaluates a server trust with the system and then looks for a pinned key in its certificate chain.
     ///
     /// Everything happens on a private background queue, because evaluation may block on revocation
