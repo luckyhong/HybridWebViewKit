@@ -5,6 +5,12 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+### Fixed
+- A download without `Content-Length` that grew past `HybridWebDownloadPolicy.maxBytes` while still
+  transferring was cancelled but never reported, and its partial file was left behind: WebKit does not
+  call the download delegate after the app cancels a download. It is now reported as
+  `HybridWebError.downloadTooLarge(url:)` once the cancellation completes, after the file is removed.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

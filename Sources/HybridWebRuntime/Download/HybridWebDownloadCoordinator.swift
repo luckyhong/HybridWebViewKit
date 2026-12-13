@@ -15,8 +15,8 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
     private var progressObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
     /// Downloads already reported as too large; their late WebKit callbacks only clean up.
     private var oversized: Set<ObjectIdentifier> = []
-    /// Downloads cancelled for exceeding the limit while bytes arrived; reported from their final callback,
-    /// after the partial file is removed.
+    /// Downloads cancelled for exceeding the limit while bytes arrived and not yet reported. Each is
+    /// reported once its cancellation completes, or earlier if WebKit finishes or fails it first.
     private var cancelledForSize: Set<ObjectIdentifier> = []
 
     func adopt(_ download: WKDownload) {
@@ -143,12 +143,26 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
         }
     }
 
-    /// Cancels a download that grew past the limit; its final callback removes the file and reports it.
+    /// Cancels a download that grew past the limit, then removes its file and reports it.
+    ///
+    /// WebKit does not call the delegate for a download the app cancels: only the cancellation's
+    /// completion handler runs. A download that finishes or fails before the cancellation reaches
+    /// WebKit still gets that callback first, which reports it instead.
     private func downloadExceededLimit(_ key: ObjectIdentifier) {
         guard let download = active[key], !cancelledForSize.contains(key) else { return }
         progressObservations[key] = nil
         cancelledForSize.insert(key)
-        download.cancel(nil)
+        download.cancel { [weak self] _ in
+            self?.downloadCancelledForSize(key)
+        }
+    }
+
+    private func downloadCancelledForSize(_ key: ObjectIdentifier) {
+        guard cancelledForSize.remove(key) != nil, let download = active[key] else { return }
+        if let destination = destinations.removeValue(forKey: key) {
+            Self.removeFile(destination)
+        }
+        reportTooLarge(download)
     }
 
     /// Refuses a download whose announced length is over the limit, before any file exists.

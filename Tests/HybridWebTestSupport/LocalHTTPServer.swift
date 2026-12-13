@@ -25,19 +25,24 @@ public struct LocalHTTPResponse: Sendable {
     public var delay: TimeInterval
     /// Whether the `Content-Length` header is left out, so the body ends when the connection closes.
     public var omitsContentLength: Bool
+    /// Delay between writing the body and closing the connection. With ``omitsContentLength`` the
+    /// client cannot tell that the body is complete, so the transfer stays in progress until then.
+    public var closeDelay: TimeInterval
 
     public init(
         status: Int = 200,
         headers: [String: String] = [:],
         body: Data = Data(),
         delay: TimeInterval = 0,
-        omitsContentLength: Bool = false
+        omitsContentLength: Bool = false,
+        closeDelay: TimeInterval = 0
     ) {
         self.status = status
         self.headers = headers
         self.body = body
         self.delay = delay
         self.omitsContentLength = omitsContentLength
+        self.closeDelay = closeDelay
     }
 
     /// An HTML page encoded as UTF-8.
@@ -196,15 +201,30 @@ public final class LocalHTTPServer: @unchecked Sendable {
         received.append(request)
         let response = routes[request.path]?(request) ?? .html("<h1>Not Found</h1>", status: 404)
         let payload = Self.serialize(response)
+        let closeDelay = response.closeDelay
+        let queue = queue
         let send: @Sendable () -> Void = {
-            // Mark the write as final so the client sees a clean end of stream (FIN) before the
-            // connection goes away; WebKit waits for it when sniffing short `text/plain` bodies.
-            connection.send(
-                content: payload,
-                contentContext: .finalMessage,
-                isComplete: true,
-                completion: .contentProcessed { _ in connection.cancel() }
-            )
+            guard closeDelay > 0 else {
+                // Mark the write as final so the client sees a clean end of stream (FIN) before the
+                // connection goes away; WebKit waits for it when sniffing short `text/plain` bodies.
+                connection.send(
+                    content: payload,
+                    contentContext: .finalMessage,
+                    isComplete: true,
+                    completion: .contentProcessed { _ in connection.cancel() }
+                )
+                return
+            }
+            connection.send(content: payload, isComplete: false, completion: .contentProcessed { _ in
+                queue.asyncAfter(deadline: .now() + closeDelay) {
+                    connection.send(
+                        content: nil,
+                        contentContext: .finalMessage,
+                        isComplete: true,
+                        completion: .contentProcessed { _ in connection.cancel() }
+                    )
+                }
+            })
         }
         if response.delay > 0 {
             queue.asyncAfter(deadline: .now() + response.delay, execute: send)

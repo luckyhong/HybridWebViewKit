@@ -13,6 +13,7 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
     <a id="route" href="/route-me">route</a>
     <a id="big" href="/big.txt">big</a>
     <a id="unsized" href="/unsized.txt">unsized</a>
+    <a id="streaming" href="/streaming.txt">streaming</a>
     """
 
     override func setUp() async throws {
@@ -28,6 +29,12 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
         var unsized = LocalHTTPResponse.attachment(twoKiB, fileName: "unsized.txt", mimeType: "text/plain")
         unsized.omitsContentLength = true
         server.route("/unsized.txt", response: unsized)
+        // The body is sent but the connection stays open, so the download is still in progress when
+        // it is cancelled for size, and WebKit never finishes it.
+        var streaming = unsized
+        streaming.headers["Content-Disposition"] = "attachment; filename=\"streaming.txt\""
+        streaming.closeDelay = 60
+        server.route("/streaming.txt", response: streaming)
     }
 
     private func loadStart(_ configure: (inout HybridWebSessionConfiguration) -> Void = { _ in }) async throws -> HybridWebSession {
@@ -146,6 +153,10 @@ final class HybridWebSessionNavigationTests: RuntimeTestCase {
 
     func testDownloadWithoutLengthIsCancelledOverLimit() async throws {
         try await assertDownloadIsRefusedAsTooLarge(link: "unsized", fileName: "unsized.txt")
+    }
+
+    func testDownloadStillReceivingIsCancelledOverLimit() async throws {
+        try await assertDownloadIsRefusedAsTooLarge(link: "streaming", fileName: "streaming.txt")
     }
 
     private func assertDownloadIsRefusedAsTooLarge(link: String, fileName: String) async throws {
