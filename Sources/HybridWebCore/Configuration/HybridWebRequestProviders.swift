@@ -55,6 +55,68 @@ public struct HybridWebCookie: Sendable, Hashable {
         self.sameSite = sameSite
     }
 
+    /// Creates a cookie from `cookie`, keeping the secure, HTTP-only and `SameSite` attributes.
+    ///
+    /// A `SameSite` policy other than lax or strict (for example `none`) maps to `nil`.
+    public init(_ cookie: HTTPCookie) {
+        let sameSite: HybridWebCookieSameSite? = switch cookie.sameSitePolicy {
+        case HTTPCookieStringPolicy.sameSiteLax: .lax
+        case HTTPCookieStringPolicy.sameSiteStrict: .strict
+        default: nil
+        }
+        self.init(
+            name: cookie.name,
+            value: cookie.value,
+            domain: cookie.domain,
+            path: cookie.path,
+            expiresAt: cookie.expiresDate,
+            isSecure: cookie.isSecure,
+            isHTTPOnly: cookie.isHTTPOnly,
+            sameSite: sameSite
+        )
+    }
+
+    /// Whether a request to `url` would carry this cookie.
+    ///
+    /// The domain matches the URL host itself or any subdomain of it (RFC 6265 section 5.1.3, with a
+    /// leading dot ignored and case folded), the path matches on a segment boundary (section 5.1.4),
+    /// and a secure cookie applies to `https` only. Expiry is not considered.
+    public func isApplicable(to url: URL) -> Bool {
+        guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        if isSecure, url.scheme?.lowercased() != "https" { return false }
+        let cookieDomain = Self.normalizedDomain(domain)
+        guard host == cookieDomain || host.hasSuffix("." + cookieDomain) else { return false }
+        let requestPath = url.path.isEmpty ? "/" : url.path
+        let cookiePath = path.isEmpty ? "/" : path
+        if requestPath == cookiePath { return true }
+        guard requestPath.hasPrefix(cookiePath) else { return false }
+        return cookiePath.hasSuffix("/") || requestPath[requestPath.index(requestPath.startIndex, offsetBy: cookiePath.count)] == "/"
+    }
+
+    /// Identity of this cookie in a cookie store.
+    package var key: HybridWebCookieKey {
+        HybridWebCookieKey(name: name, domain: Self.normalizedDomain(domain), path: path)
+    }
+
+    /// A copy with the domain lower-cased and stripped of its leading dot, the expiry truncated to whole
+    /// seconds, and a missing `SameSite` set to lax, so cookies from different stores compare equal.
+    package func normalized() -> HybridWebCookie {
+        var copy = self
+        copy.domain = Self.normalizedDomain(domain)
+        if let expiresAt {
+            copy.expiresAt = Date(timeIntervalSince1970: expiresAt.timeIntervalSince1970.rounded(.down))
+        }
+        if copy.sameSite == nil {
+            copy.sameSite = .lax
+        }
+        return copy
+    }
+
+    static func normalizedDomain(_ domain: String) -> String {
+        let lowered = domain.lowercased()
+        return lowered.hasPrefix(".") ? String(lowered.dropFirst()) : lowered
+    }
+
     /// The equivalent `HTTPCookie`, or `nil` when Foundation rejects the values.
     public var httpCookie: HTTPCookie? {
         var properties: [HTTPCookiePropertyKey: Any] = [
@@ -90,4 +152,11 @@ public enum HybridWebCookieSameSite: String, Sendable, Hashable {
         case .strict: .sameSiteStrict
         }
     }
+}
+
+/// Identifies a cookie: name, domain (without leading dot, lower-cased) and path.
+package struct HybridWebCookieKey: Hashable, Sendable {
+    package var name: String
+    package var domain: String
+    package var path: String
 }
