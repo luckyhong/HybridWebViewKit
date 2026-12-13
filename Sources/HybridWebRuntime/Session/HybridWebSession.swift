@@ -250,13 +250,16 @@ public final class HybridWebSession {
         loadContentSource()
     }
 
-    /// Stops everything, answers pending dialogs, cancels pending authentication challenges and downloads,
-    /// and detaches from the web view.
-    /// Idempotent. The web view stays in whatever view hierarchy the host put it in.
+    /// Ends the session. Idempotent; a closed session cannot be reused.
     ///
-    /// From then on, for as long as the session exists, the web view cancels every navigation and every
-    /// authentication challenge, so a load started on it later cannot skip the session's public key pins.
-    /// The session also releases its ``authenticationHandler``.
+    /// Closing stops loading, answers pending dialogs, answers every pending authentication challenge with
+    /// `.cancelAuthenticationChallenge`, cancels downloads, detaches bridge plugins and scripts, sets
+    /// ``authenticationHandler`` to `nil`, and replaces the web view's navigation delegate with an internal
+    /// one that cancels every navigation action, navigation response and authentication challenge, so a
+    /// load started on the web view later cannot skip the session's public key pins.
+    ///
+    /// The web view stays in whatever view hierarchy the host put it in, but that cancelling delegate lives
+    /// only as long as the session: keep the session for as long as you keep its web view.
     public func close() {
         guard !isClosed else { return }
         contentLoadTask?.cancel()

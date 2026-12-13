@@ -100,8 +100,9 @@ as the session exists, so it cannot be used to reach a pinned host without the c
 
 Because web views on one data store share TLS connections, a session with pins needs a data store of its
 own (``HybridWebDataStorePolicy/nonPersistent`` or ``HybridWebDataStorePolicy/identified(_:)``), and an
-identified store keeps one set of pins for its whole life, across sessions and launches; to change the pins,
-use a new identifier or remove the store's data first. Requests that bypass the web view's
+identified store keeps one set of pins for its whole life, across sessions and launches. Within a running
+process only a new identifier allows other pins; removing the store's data first is what makes it safe to
+use other pins with the same identifier in a later launch. Requests that bypass the web view's
 delegates, such as those of a Service Worker, are not covered by pinning.
 
 Without a handler, the session supplies no credentials of its own; under default handling the system may

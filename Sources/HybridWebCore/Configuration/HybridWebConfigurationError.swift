@@ -27,6 +27,7 @@ public enum HybridWebConfigurationError: Error, Sendable, Equatable {
     /// Public key pins are configured on a session that uses the shared default data store.
     case publicKeyPinsRequireIsolatedDataStore
     /// The same identified data store was used with a different set of pins earlier in the process, by
-    /// an open or a closed session. A store keeps one set of pins for its whole life.
+    /// an open or a closed session. A store keeps one set of pins for its whole life: within a running
+    /// process, use a new identifier to change them; removing the store's data does not release them.
     case conflictingPublicKeyPins
 }

@@ -28,8 +28,9 @@ All notable changes to this package are documented here. The project follows
   internationalized names in punycode; or a missing or malformed hash), `.publicKeyPinsRequireIsolatedDataStore` (pins
   need a `.nonPersistent` or `.identified` data store) and `.conflictingPublicKeyPins` (thrown by the
   session initializer when the same identified data store was used with different pins earlier in the
-  process, even by a session that has closed since; a store keeps one set of pins for its whole life, so
-  use a new identifier, or remove the store's data first, to change them).
+  process, even by a session that has closed since; a store keeps one set of pins for its whole life.
+  Within a running process, use a new identifier to change them; to reuse an identifier with other pins in
+  a later launch, remove the store's data first).
 - Documentation: the Authentication Challenges article.
 
 ### Changed

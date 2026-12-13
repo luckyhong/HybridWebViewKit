@@ -109,8 +109,11 @@ connection that a pinned session then reuses without any check. Therefore:
   The first session on the store in a process fixes it; creating a later session with other pins throws
   ``HybridWebConfigurationError/conflictingPublicKeyPins``, even after every earlier session has closed,
   because the store's connections and cache outlive its sessions. The HTTP cache is kept on disk, so
-  keep the same pins for the store across launches as well. To change the pins, use a new identifier, or
-  remove the store's data first.
+  keep the same pins for the store across launches as well.
+- To change the pins while the app is running, use a new identifier: removing the store's data does not
+  release its pins within the process, and a session with other pins still throws. To reuse an identifier
+  with other pins in a later launch, remove the store's data first (for example with
+  `WKWebsiteDataStore.remove(forIdentifier:)`), so no cached response from the old pins remains.
 
 #### What pinning does not cover
 
