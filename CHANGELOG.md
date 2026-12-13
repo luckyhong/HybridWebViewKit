@@ -49,6 +49,32 @@ All notable changes to this package are documented here. The project follows
   overwrite is recorded once per value as `HybridWebEvent.cookieSyncRejected(name:domain:)`, without its
   value, and that value is not retried. Synchronization stops with `stop()`, when the session closes, or when the object is released.
   Without a sync object nothing is synchronized.
+- Popup windows: with `HybridWebNewWindowBehavior.popup`, a window the page opens with `window.open` or a
+  `target="_blank"` link becomes a child `HybridWebSession` that a `HybridWebPopupPresenting` object shows
+  (`present(popup:openedBy:)`, `dismiss(popup:)`), for example a sign-in window that reports back
+  through `window.opener.postMessage`. New session members: `popupPresenter` (held weakly; popups do not
+  inherit it, so a popup's own windows load inside it), `opener`, `popups` and `isPopup`. A popup is
+  in browser mode with no bridge, is judged by the opener's navigation rules, shares the opener's data
+  store, cookies and public key pins, and takes the opener's dialog presenter, download, route and
+  authentication handlers and external URL opener. `window.open()` without an address opens
+  `about:blank`. Pages must open windows during a user gesture; `javaScriptCanOpenWindowsAutomatically`
+  stays off. Without a presenter the request loads in the opener's web view. The session ends a popup
+  in one way, calling `dismiss(popup:)` once and then closing it: when its page calls `window.close()`
+  (no `HybridWebSessionActivity.closeRequested` is sent for popups), when its opener closes, and when its
+  first navigation is refused (`.openExternally` and `.route` hand-offs still happen). A popup the host
+  closes with `close()` is not dismissed. Diagnostics: `HybridWebEvent.popup(_:)` with
+  `HybridWebPopupEvent.opened`, `.fellBackToCurrentView` and `.closedBeforeFirstNavigation`. The default
+  stays `.loadInCurrentView`.
+- `HybridWebViewController` is a `HybridWebPopupPresenting`: when its view loads it becomes the session's
+  `popupPresenter` unless the host set one. It presents each popup in a new controller inside a
+  `UINavigationController` as a page sheet, from the topmost view controller above it, with a close
+  button on the left; the sheet shows the popup page's title, or its host. The close button and swiping
+  the sheet down close the popup. A popup's controller never loads its session and ignores close
+  requests, which its presenter handles. If the popup would use the opener controller's built-in download
+  handler, the popup's controller gets its own. Sessions that keep the default new-window behavior are
+  unaffected.
+- Documentation and Example: popup windows in the Security Model and Migrating from WKWebView articles,
+  and a Popup windows demo.
 
 ### Changed
 - After `HybridWebSession.close()`, the web view keeps an internal navigation delegate that cancels every

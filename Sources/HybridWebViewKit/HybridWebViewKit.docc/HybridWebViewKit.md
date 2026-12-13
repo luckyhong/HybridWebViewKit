@@ -121,6 +121,7 @@ Built-in bridge plugins live in the separate products `HybridWebCapabilities` an
 - ``HybridWebRouteHandling``
 - ``HybridWebDownloadHandling``
 - ``HybridWebExternalURLOpening``
+- ``HybridWebPopupPresenting``
 
 ### User interface
 
@@ -142,5 +143,6 @@ Built-in bridge plugins live in the separate products `HybridWebCapabilities` an
 - ``HybridWebObservabilitySink``
 - ``HybridWebEventRecord``
 - ``HybridWebEvent``
+- ``HybridWebPopupEvent``
 - ``HybridWebRedactedURL``
 - ``HybridWebError``

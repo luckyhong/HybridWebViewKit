@@ -28,6 +28,8 @@ the new one has shipped.
 | `webViewWebContentProcessDidTerminate` reload | ``HybridWebRecoveryPolicy`` |
 | `scrollView.contentSize` observation for height | ``HybridWebLayoutMode/selfSizing(_:)`` with ``HybridWebView/onContentHeightChange`` |
 | `WKScriptMessageHandler` with string commands | A ``HybridWebBridgePlugin`` in a hybrid session |
+| `createWebViewWith` returning a second web view for sign-in windows | ``HybridWebNewWindowBehavior/popup`` with a ``HybridWebPopupPresenting``, by default ``HybridWebViewController`` |
+| `webViewDidClose` dismissing that window | ``HybridWebPopupPresenting/dismiss(popup:)`` |
 
 ### Keep the host's rules outside the package
 
@@ -48,6 +50,15 @@ animations and bottom bar settings, so that a migration batch changes one thing 
   ``HybridWebInsecureHTTPPolicy/allowedHosts(_:)``.
 - **New windows.** `target="_blank"` links load in the current view by default. Old code often ignored
   them. Choose with ``HybridWebNavigationConfiguration/newWindowBehavior``.
+- **Popup windows.** If the old controller returned a new `WKWebView` from `createWebViewWith`, for
+  example for a sign-in window that reports back with `window.opener.postMessage`, set
+  ``HybridWebNewWindowBehavior/popup``. ``HybridWebViewController`` then presents each window as a page
+  sheet. With your own container, implement ``HybridWebPopupPresenting`` and set
+  ``HybridWebSession/popupPresenter``: show ``HybridWebSession/webView`` of the popup in
+  ``HybridWebPopupPresenting/present(popup:openedBy:)`` without calling ``HybridWebSession/load()``,
+  remove it in ``HybridWebPopupPresenting/dismiss(popup:)``, and call ``HybridWebSession/close()`` on the
+  popup when the user closes it. Unlike the old web view, a popup never has the bridge; see
+  <doc:SecurityModel>.
 - **Local documents run no scripts by default.** If agreements or rich text relied on inline script, for
   example to resize images, replace it with CSS or turn on
   ``HybridWebLocalDocumentOptions/allowsContentJavaScript`` for that entry point.

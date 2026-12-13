@@ -43,7 +43,43 @@ configuration.navigation.hostPolicies = [blocksPayments]
 
 Requests for a new window (`target="_blank"`, `window.open`) enter the same chain. After the chain allows
 one, ``HybridWebNavigationConfiguration/newWindowBehavior`` decides whether it loads in the current view,
-opens externally, or is ignored. The package never creates extra web views.
+opens externally, is ignored, or opens a popup window. Only ``HybridWebNewWindowBehavior/popup`` creates
+extra web views.
+
+### Popup windows
+
+With ``HybridWebNewWindowBehavior/popup`` and a ``HybridWebSession/popupPresenter``, a window the page
+opens becomes a child ``HybridWebSession``, shown by a ``HybridWebPopupPresenting`` object.
+``HybridWebViewController`` is the default presenter and shows popups as page sheets. The boundaries:
+
+- **No bridge.** A popup is always in ``HybridWebMode/browser``. Its web view gets a fresh user content
+  controller, so neither the SDK script nor the bridge's message handler reaches it, whatever page it
+  shows, even when the opener is a hybrid session.
+- **The opener's rules decide.** The request for the window passes the opener's policy chain, including
+  your host policies, before a popup exists; a refusal opens no window. The popup's own navigations pass
+  the same rules. If its first real navigation is refused, the session closes the popup instead of showing
+  an empty window; a `.route` or `.openExternally` hand-off still happens first. In a hybrid opener, a
+  window request is judged like a main-frame navigation, so a
+  ``HybridWebNavigationConfiguration/untrustedNavigationInHybridMode`` other than
+  ``HybridWebUntrustedNavigationBehavior/allowWithoutBridge`` also cancels or hands off popups to origins
+  outside the trusted ones.
+- **Shared website data.** WebKit requires a popup to use its opener's configuration, so it shares the
+  opener's data store, cookies and TLS connections, and the session applies the opener's public key pins
+  to it. Request header and cookie providers do not apply, because the popup has no content source.
+- **Inherited host services.** A popup uses the opener's dialog presenter, download, route and
+  authentication handlers and external URL opener. A route handler can tell popups apart with
+  ``HybridWebSession/isPopup``. Popups do not inherit the popup presenter: windows a popup opens load
+  inside it.
+- **One way to end.** When the page calls `window.close()`, when the opener closes, or when the first
+  navigation is refused, the session calls ``HybridWebPopupPresenting/dismiss(popup:)`` once and closes
+  the popup. A popup sends no ``HybridWebSessionActivity/closeRequested``. A popup the user closes through
+  your interface should be closed with ``HybridWebSession/close()``; it is then not dismissed again.
+
+WebKit only opens windows during a user gesture, such as a tap; a page that calls `window.open` after an
+asynchronous call is blocked. Open the window during the tap, even as `about:blank`, and set its address
+later. A popup whose first navigation becomes a download stays open on a blank page; dismiss it from your
+download handler if that is unwanted. Windows opened by links get no `window.opener` unless the link has
+`rel="opener"`, so they cannot report back with `postMessage`.
 
 ### Bridge authorization
 
