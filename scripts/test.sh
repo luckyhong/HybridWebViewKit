@@ -46,25 +46,50 @@ for version, udid, name in sorted(picked):
 '
 }
 
+# Runs xcodebuild with the given action and options against simulator $udid.
+xcodebuild_on() {
+    (cd "$PACKAGE_DIR" && xcodebuild "$@" -scheme HybridWebViewKit-Package -destination "id=$udid" \
+        -derivedDataPath "$DERIVED_DATA" -parallel-testing-enabled NO -collect-test-diagnostics never \
+        -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 300)
+}
+
 run_on() {
     udid="$1"; version="$2"; shift 2; name="$*"
     echo "==> iOS $version · $name"
     # Boot first and wait until the simulator is ready, so the first web view does not race the boot.
     xcrun simctl bootstatus "$udid" -b >/dev/null
-    set -- test -scheme HybridWebViewKit-Package -destination "id=$udid" \
-        -derivedDataPath "$DERIVED_DATA" -parallel-testing-enabled NO -collect-test-diagnostics never \
-        -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 300
+    mkdir -p "$PACKAGE_DIR/.build/test-logs"
+    log="$PACKAGE_DIR/.build/test-logs/ios-$version.log"
+    warmup_log="$PACKAGE_DIR/.build/test-logs/ios-$version-warmup.log"
+    if ! xcodebuild_on build-for-testing >"$log" 2>&1; then
+        grep -E "error:|\*\* TEST BUILD" "$log" || true
+        echo "error: build failed for iOS $version; full log: $log" >&2
+        return 1
+    fi
+
+    # The first page load after the simulator boots pays a one-time cost while WebKit's networking process
+    # starts for the first time: several seconds on a developer Mac, and on hosted CI runners it can stall
+    # for over a minute without reaching the local server. Pay it in a throwaway test process so that no
+    # real test is the first load. The outcome is reported but does not count.
+    warmup_started=$(date +%s)
+    if xcodebuild_on test-without-building -only-testing:HybridWebRuntimeTests/HostlessWebKitSmokeTests \
+        >"$warmup_log" 2>&1; then
+        warmup_result="done"
+    else
+        warmup_result="failed (ignored)"
+    fi
+    echo "    WebKit warm-up $warmup_result in $(($(date +%s) - warmup_started))s; log: $warmup_log"
+
+    set -- test-without-building
     if [ "${CI:-}" = "true" ]; then
-        # On hosted CI runners the first network load after the simulator boots can stall inside WebKit
-        # (the request never reaches the local server). Retry failed tests there; failures stay in the log.
+        # Safety net for hosted runners; failed attempts stay in the log. A test that fails all three
+        # attempts is a real failure.
         set -- "$@" -retry-tests-on-failure -test-iterations 3
     fi
     for target in $ONLY; do
         set -- "$@" "-only-testing:$target"
     done
-    mkdir -p "$PACKAGE_DIR/.build/test-logs"
-    log="$PACKAGE_DIR/.build/test-logs/ios-$version.log"
-    if (cd "$PACKAGE_DIR" && xcodebuild "$@") >"$log" 2>&1; then status=0; else status=$?; fi
+    if xcodebuild_on "$@" >>"$log" 2>&1; then status=0; else status=$?; fi
     grep -E "error:|Test Case '.*' failed|\*\* TEST" "$log" || true
     passed=$(grep -cE "Test Case '.*' passed" "$log" || true)
     failed=$(grep -cE "Test Case '.*' failed" "$log" || true)
