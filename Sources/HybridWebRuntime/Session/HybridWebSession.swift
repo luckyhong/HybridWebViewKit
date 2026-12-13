@@ -210,11 +210,14 @@ public final class HybridWebSession {
         popup: HybridWebPopupOrigin?
     ) -> (HybridWebNavigationPolicyChain, WKWebView) {
         if let popup {
-            // WebKit's popup configuration already carries the opener's scheme handlers.
+            // WebKit's popup configuration already carries the opener's scheme handlers. A hybrid opener's
+            // trusted origins keep applying to the popup's main frame, which has no bridge of its own.
+            let openerChain = popup.opener.policyChain
             let chain = HybridWebNavigationPolicyChain(
                 mode: configuration.mode,
                 configuration: configuration.navigation,
-                internalSchemes: popup.opener.policyChain.internalSchemes
+                internalSchemes: openerChain.internalSchemes,
+                openerBridge: openerChain.trustedOriginsBridge
             )
             return (chain, makePopupWebView(configuration: popup.webKitConfiguration, for: configuration))
         }
