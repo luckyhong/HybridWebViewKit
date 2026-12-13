@@ -32,7 +32,10 @@ public struct HybridWebAuthenticationResponse: Sendable {
 public protocol HybridWebAuthenticationChallengeHandling: AnyObject {
     /// Returns `nil` to have no opinion: the next handler in a chain, or the system, decides instead.
     ///
-    /// If the session closes while this method is suspended, the challenge is cancelled whatever it returns.
+    /// If the session closes while this method is suspended, the challenge is cancelled at once and
+    /// whatever this method returns later is ignored. Return promptly when the session closes, for
+    /// example by dismissing a password prompt: until this method returns, the suspended call keeps the
+    /// session, its web view and the handler alive.
     func session(
         _ session: HybridWebSession,
         respondTo challenge: URLAuthenticationChallenge

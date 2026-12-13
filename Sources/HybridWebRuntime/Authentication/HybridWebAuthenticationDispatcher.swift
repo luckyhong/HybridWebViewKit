@@ -69,19 +69,25 @@ extension HybridWebAuthenticationDispatcher {
     /// Answers a WebKit challenge for `session` by calling `completionHandler` exactly once.
     ///
     /// Without a session (it was released) the challenge is cancelled: pins may apply to it, and nothing
-    /// is left to show the result.
+    /// is left to show the result. While the answer is computed, the session keeps `completionHandler`
+    /// with its pending challenges, so closing the session cancels the challenge at once; the late answer
+    /// is then dropped.
+    ///
+    /// - Returns: The task that computes the answer, or `nil` when the challenge was answered at once.
+    @discardableResult
     static func answer(
         _ challenge: URLAuthenticationChallenge,
         in session: HybridWebSession?,
         completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
-    ) {
+    ) -> Task<Void, Never>? {
         guard let session, !session.isClosed else {
             completionHandler(.cancelAuthenticationChallenge, nil)
-            return
+            return nil
         }
-        Task { @MainActor in
+        let token = session.pendingChallenges.add(completionHandler)
+        return Task { @MainActor in
             let response = await HybridWebAuthenticationDispatcher().respond(to: challenge, in: session)
-            completionHandler(response.disposition, response.credential)
+            session.pendingChallenges.answer(token, with: response)
         }
     }
 

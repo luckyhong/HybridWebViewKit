@@ -8,7 +8,8 @@ All notable changes to this package are documented here. The project follows
 ### Added
 - `HybridWebSession.authenticationHandler` (`HybridWebAuthenticationChallengeHandling`) answers the
   authentication challenges of the web view and its downloads. Without a handler, challenges get the
-  system's default handling, as before. The session retains its handler.
+  system's default handling, as before. The session retains its handler. Closing the session cancels
+  challenges still waiting for the handler at once and ignores the handler's late answers.
 - `HybridWebAuthenticationResponse`, `HybridWebAuthenticationHandlerChain` (first non-`nil` answer wins) and
   `HybridWebHTTPCredentialHandler` (fixed Basic, Digest and NTLM credentials per host; answers only the
   first attempt and, unless `allowsInsecureTransport` is set, never when the protection space would send

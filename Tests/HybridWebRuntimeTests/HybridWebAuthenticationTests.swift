@@ -1,6 +1,6 @@
 import Foundation
 import HybridWebCore
-import HybridWebRuntime
+@testable import HybridWebRuntime
 import HybridWebTestSupport
 import Security
 import WebKit
@@ -142,6 +142,76 @@ final class HybridWebAuthenticationTests: RuntimeTestCase {
         ] {
             XCTAssertTrue(delegate.responds(to: NSSelectorFromString(selector)), selector)
         }
+    }
+
+    func testSessionClosedDuringPinEvaluationCancels() async throws {
+        let session = try makeSession(pinnedConfiguration())
+        let handler = StubHandler(.useCredential(Self.credential))
+        handler.failsWhenCalled = true
+        session.authenticationHandler = handler
+        var dispatcher = HybridWebAuthenticationDispatcher()
+        dispatcher.evaluatePins = { _, _ in
+            session.close()
+            return .passed
+        }
+
+        let challenge = Self.challenge(host: "api.example.com", method: NSURLAuthenticationMethodServerTrust)
+        let response = await dispatcher.respond(to: challenge, in: session)
+
+        XCTAssertEqual(response.disposition, .cancelAuthenticationChallenge)
+        XCTAssertNil(response.credential)
+        XCTAssertEqual(handler.calls, 0)
+    }
+
+    func testAnswerWithoutOpenSessionCancelsAtOnce() throws {
+        let challenge = Self.challenge(host: "api.example.com", method: NSURLAuthenticationMethodServerTrust)
+        let released = Recorder<URLSession.AuthChallengeDisposition>()
+        let releasedTask = HybridWebAuthenticationDispatcher.answer(challenge, in: nil) { disposition, _ in
+            released.values.append(disposition)
+        }
+        XCTAssertNil(releasedTask)
+        XCTAssertEqual(released.values, [.cancelAuthenticationChallenge])
+
+        let session = try makeSession(browserConfiguration("/"))
+        session.close()
+        let closed = Recorder<URLSession.AuthChallengeDisposition>()
+        let closedTask = HybridWebAuthenticationDispatcher.answer(challenge, in: session) { disposition, _ in
+            closed.values.append(disposition)
+        }
+        XCTAssertNil(closedTask)
+        XCTAssertEqual(closed.values, [.cancelAuthenticationChallenge])
+    }
+
+    func testClosingAnswersPendingChallengesOnce() async throws {
+        let session = try makeSession(browserConfiguration("/"))
+        let handler = SuspendingHandler()
+        session.authenticationHandler = handler
+        let answers = Recorder<URLSession.AuthChallengeDisposition>()
+
+        let challenge = Self.challenge(host: "intranet.test", method: NSURLAuthenticationMethodHTTPBasic)
+        let task = HybridWebAuthenticationDispatcher.answer(challenge, in: session) { disposition, _ in
+            answers.values.append(disposition)
+        }
+        try await handler.started.value()
+        XCTAssertEqual(answers.values, [])
+
+        session.close()
+        XCTAssertEqual(answers.values, [.cancelAuthenticationChallenge])
+
+        // The handler returns late; its answer is dropped.
+        handler.resume(with: .useCredential(Self.credential))
+        await task?.value
+        XCTAssertEqual(answers.values, [.cancelAuthenticationChallenge])
+    }
+
+    func testCoordinatorsImplementChallengeMethods() throws {
+        let session = try makeSession(browserConfiguration("/"))
+        XCTAssertTrue(session.navigationCoordinator.responds(
+            to: #selector(WKNavigationDelegate.webView(_:didReceive:completionHandler:))
+        ))
+        XCTAssertTrue(session.downloadCoordinator.responds(
+            to: #selector(WKDownloadDelegate.download(_:didReceive:completionHandler:))
+        ))
     }
 
     // MARK: - HTTP credential handler
@@ -351,5 +421,27 @@ private final class StubHandler: HybridWebAuthenticationChallengeHandling {
         }
         await onCall?(session)
         return response
+    }
+}
+
+/// Suspends until the test resumes it, like a handler waiting for a dialog that never answers.
+@MainActor
+private final class SuspendingHandler: HybridWebAuthenticationChallengeHandling {
+    let started = TestSignal<Void>()
+    private var continuation: CheckedContinuation<HybridWebAuthenticationResponse?, Never>?
+
+    func session(
+        _ session: HybridWebSession,
+        respondTo challenge: URLAuthenticationChallenge
+    ) async -> HybridWebAuthenticationResponse? {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            started.send(())
+        }
+    }
+
+    func resume(with response: HybridWebAuthenticationResponse?) {
+        continuation?.resume(returning: response)
+        continuation = nil
     }
 }

@@ -58,11 +58,13 @@ public final class HybridWebSession {
     private let titleResolver: HybridWebTitleResolver
     private let stateSubject: CurrentValueSubject<HybridWebState, Never>
     let activitySubject = PassthroughSubject<HybridWebSessionActivity, Never>()
-    private let navigationCoordinator: HybridWebNavigationCoordinator
+    let navigationCoordinator: HybridWebNavigationCoordinator
     /// Replaces the navigation coordinator when the session closes; see ``close()``.
     private var closedSessionDelegate: HybridWebClosedSessionDelegate?
     private let uiCoordinator: HybridWebUIDelegateCoordinator
     let downloadCoordinator: HybridWebDownloadCoordinator
+    /// Authentication challenges waiting for an answer; cancelled when the session closes.
+    let pendingChallenges = HybridWebPendingChallenges()
     private var observer: HybridWebWebViewObserver?
 
     /// The next main-frame navigation loads the content source.
@@ -248,7 +250,8 @@ public final class HybridWebSession {
         loadContentSource()
     }
 
-    /// Stops everything, answers pending dialogs, cancels downloads and detaches from the web view.
+    /// Stops everything, answers pending dialogs, cancels pending authentication challenges and downloads,
+    /// and detaches from the web view.
     /// Idempotent. The web view stays in whatever view hierarchy the host put it in.
     ///
     /// From then on, for as long as the session exists, the web view cancels every navigation and every
@@ -262,6 +265,7 @@ public final class HybridWebSession {
         observer = nil
         foregroundObservation = nil
         uiCoordinator.completePendingDialogs()
+        pendingChallenges.cancelAll()
         downloadCoordinator.cancelAll()
         bridgeKernel?.close()
         let plugins = bridgePlugins

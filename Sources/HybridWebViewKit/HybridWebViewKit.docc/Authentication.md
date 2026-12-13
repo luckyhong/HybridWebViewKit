@@ -30,7 +30,10 @@ By default nothing changes compared with a plain `WKWebView`: without public key
    and every other challenge gets default handling.
 
 The handler runs on the main actor and may suspend, for example to ask the user for a password. The
-session retains it, so do not retain the session from the handler.
+session retains it, so do not retain the session from the handler. When the session closes, a challenge
+still waiting for the handler is cancelled at once and the handler's later answer is ignored. Return
+promptly anyway, for example by dismissing your password prompt: until the handler returns, the suspended
+call keeps the session and its web view alive.
 
 ### Answering HTTP authentication
 
