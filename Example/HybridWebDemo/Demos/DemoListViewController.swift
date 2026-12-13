@@ -8,6 +8,7 @@ final class DemoListViewController: UITableViewController {
         case localDocument
         case hybrid
         case navigationPolicy
+        case basicAuthentication
 
         var title: String {
             switch self {
@@ -15,6 +16,7 @@ final class DemoListViewController: UITableViewController {
             case .localDocument: "Local document"
             case .hybrid: "Hybrid page"
             case .navigationPolicy: "Navigation policy"
+            case .basicAuthentication: "Basic authentication"
             }
         }
 
@@ -24,6 +26,7 @@ final class DemoListViewController: UITableViewController {
             case .localDocument: "Self-sizing HTML inside native content, following dark mode"
             case .hybrid: "Virtual host page calling standard and custom bridge plugins"
             case .navigationPolicy: "Host rules that allow, cancel, route or open links externally"
+            case .basicAuthentication: "An authentication handler answering HTTP Basic for your own test page"
             }
         }
     }
@@ -91,6 +94,8 @@ final class DemoListViewController: UITableViewController {
             try makeHybridDemo()
         case .navigationPolicy:
             try NavigationPolicyDemoViewController.make()
+        case .basicAuthentication:
+            BasicAuthDemoViewController(eventLog: eventLog)
         }
     }
 

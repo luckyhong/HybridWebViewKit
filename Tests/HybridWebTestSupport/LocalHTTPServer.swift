@@ -291,6 +291,7 @@ public final class LocalHTTPServer: @unchecked Sendable {
         case 302: "Found"
         case 303: "See Other"
         case 307: "Temporary Redirect"
+        case 401: "Unauthorized"
         case 404: "Not Found"
         case 500: "Internal Server Error"
         default: "Status"

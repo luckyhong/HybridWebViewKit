@@ -5,6 +5,43 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+### Added
+- `HybridWebSession.authenticationHandler` (`HybridWebAuthenticationChallengeHandling`) answers the
+  authentication challenges of the web view and its downloads. Without a handler, challenges are now
+  answered explicitly with `performDefaultHandling`. Before, the session did not implement the challenge
+  delegate methods; the SDK headers describe that case as rejecting the protection space, while WebKit's
+  observable behavior was default handling, which the explicit answer keeps. The session retains its handler.
+  Closing the session cancels challenges still waiting for the handler at once and ignores the handler's
+  late answers.
+- `HybridWebAuthenticationResponse`, `HybridWebAuthenticationHandlerChain` (first non-`nil` answer wins) and
+  `HybridWebHTTPCredentialHandler` (fixed Basic, Digest and NTLM credentials per host; answers only the
+  first attempt and, unless `allowsInsecureTransport` is set, never when the protection space would send
+  the password in clear text, such as Basic over plain `http`; Digest and NTLM may be answered over `http`).
+- Public key pinning: `HybridWebNavigationConfiguration.publicKeyPins` (`HybridWebPublicKeyPin`, SHA-256 of
+  the SubjectPublicKeyInfo). Any certificate in the chain may match, and certificates that cannot be read
+  are skipped; hosts compare case-insensitively and without a trailing dot. A failed check cancels the
+  connection, cannot be overruled by the handler and is recorded as
+  `HybridWebEvent.publicKeyPinMismatch(host:reason:)` with a `HybridWebPinFailureReason`. Pins are empty
+  by default.
+- `HybridWebConfigurationError.invalidPublicKeyPin(_:)` (a pin host that is not a bare ASCII host name,
+  for example with a scheme, path, port, whitespace, `*`, an empty label or non-ASCII characters; write
+  internationalized names in punycode; or a missing or malformed hash), `.publicKeyPinsRequireIsolatedDataStore` (pins
+  need a `.nonPersistent` or `.identified` data store) and `.conflictingPublicKeyPins` (thrown by the
+  session initializer when the same identified data store was used with different pins earlier in the
+  process, even by a session that has closed since; a store keeps one set of pins for its whole life.
+  Within a running process, use a new identifier to change them; to reuse an identifier with other pins in
+  a later launch, remove the store's data first).
+- Documentation: the Authentication Challenges article.
+
+### Changed
+- After `HybridWebSession.close()`, the web view keeps an internal navigation delegate that cancels every
+  navigation action, navigation response and authentication challenge for as long as the session exists.
+  Before, the closed session removed its navigation delegate, so a load started on the web view afterwards
+  ran unchecked. `close()` also sets `authenticationHandler` to `nil`.
+- Source-breaking for exhaustive `switch` statements: new cases `HybridWebEvent.publicKeyPinMismatch(host:reason:)`,
+  `HybridWebConfigurationError.invalidPublicKeyPin(_:)`, `.publicKeyPinsRequireIsolatedDataStore` and
+  `.conflictingPublicKeyPins`.
+
 ### Fixed
 - A download without `Content-Length` that grew past `HybridWebDownloadPolicy.maxBytes` while still
   transferring was cancelled but never reported, and its partial file was left behind: WebKit does not

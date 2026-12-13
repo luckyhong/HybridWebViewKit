@@ -134,4 +134,95 @@ final class HybridWebSessionConfigurationTests: XCTestCase {
         XCTAssertEqual(subdomains.permission(for: HybridWebOrigin(scheme: "https", host: "meet.app.test")), .grant)
         XCTAssertEqual(subdomains.permission(for: HybridWebOrigin(scheme: "http", host: "meet.app.test")), .deny)
     }
+
+    // MARK: - Public key pins
+
+    private func pinned(
+        _ pins: [HybridWebPublicKeyPin],
+        dataStore: HybridWebDataStorePolicy = .nonPersistent
+    ) -> HybridWebSessionConfiguration {
+        var configuration = HybridWebSessionConfiguration.browser(url)
+        configuration.navigation.publicKeyPins = pins
+        configuration.dataStore = dataStore
+        return configuration
+    }
+
+    private var validHash: String { Data(repeating: 1, count: 32).base64EncodedString() }
+
+    func testInvalidPinBase64IsRejected() {
+        expect(pinned([HybridWebPublicKeyPin(host: "example.com", sha256Base64: ["abc"])]),
+               toThrow: .invalidPublicKeyPin("example.com"))
+        let shortHash = Data(repeating: 1, count: 16).base64EncodedString()
+        expect(pinned([HybridWebPublicKeyPin(host: "example.com", sha256Base64: [shortHash])]),
+               toThrow: .invalidPublicKeyPin("example.com"))
+    }
+
+    func testEmptyPinSetIsRejected() {
+        expect(pinned([HybridWebPublicKeyPin(host: "example.com", sha256Base64: [])]),
+               toThrow: .invalidPublicKeyPin("example.com"))
+    }
+
+    func testInvalidPinHostsAreRejected() {
+        let hosts = [
+            "",
+            ".",
+            "https://api.example.com",
+            "api.example.com/path",
+            "api.example.com:443",
+            "::1",
+            "api example.com",
+            " api.example.com",
+            "api.example.com\n",
+            "api.example.com\t",
+            "*.example.com",
+            "api.*.com",
+            "bücher.example",
+            "api.example.com\u{200B}",
+            "example.com..",
+            ".example.com",
+            "a..b.com",
+            "..",
+        ]
+        for host in hosts {
+            expect(pinned([HybridWebPublicKeyPin(host: host, sha256Base64: [validHash])]),
+                   toThrow: .invalidPublicKeyPin(host))
+        }
+    }
+
+    func testPunycodeAndTrailingDotHostsAreAccepted() throws {
+        for host in ["xn--bcher-kva.example", "xn--bcher-kva.xn--p1ai", "api.example.com.", "API.Example.COM", "127.0.0.1", "localhost"] {
+            XCTAssertNoThrow(try pinned([HybridWebPublicKeyPin(host: host, sha256Base64: [validHash])]).validated(), host)
+        }
+    }
+
+    func testPinsDifferingOnlyInTrailingDotAreMerged() throws {
+        let other = Data(repeating: 2, count: 32).base64EncodedString()
+        let validated = try pinned([
+            HybridWebPublicKeyPin(host: "example.com", sha256Base64: [validHash]),
+            HybridWebPublicKeyPin(host: "Example.com.", sha256Base64: [other]),
+        ]).validated()
+        XCTAssertEqual(validated.navigation.publicKeyPins.count, 1)
+        XCTAssertEqual(validated.navigation.publicKeyPins[0].sha256Base64, [validHash, other])
+    }
+
+    func testPinsRequireIsolatedDataStore() throws {
+        let pin = HybridWebPublicKeyPin(host: "example.com", sha256Base64: [validHash])
+        expect(pinned([pin], dataStore: .default), toThrow: .publicKeyPinsRequireIsolatedDataStore)
+        _ = try pinned([pin], dataStore: .nonPersistent).validated()
+        if #available(iOS 17, *) {
+            _ = try pinned([pin], dataStore: .identified(UUID())).validated()
+        }
+        _ = try HybridWebSessionConfiguration.browser(url).validated()
+    }
+
+    func testDuplicatePinsAreMerged() throws {
+        let other = Data(repeating: 2, count: 32).base64EncodedString()
+        let validated = try pinned([
+            HybridWebPublicKeyPin(host: "Example.com", sha256Base64: [validHash]),
+            HybridWebPublicKeyPin(host: "example.com", sha256Base64: [other]),
+            HybridWebPublicKeyPin(host: "example.com", includesSubdomains: true, sha256Base64: [validHash]),
+        ]).validated()
+        XCTAssertEqual(validated.navigation.publicKeyPins.count, 2)
+        XCTAssertEqual(validated.navigation.publicKeyPins[0].sha256Base64, [validHash, other])
+    }
 }

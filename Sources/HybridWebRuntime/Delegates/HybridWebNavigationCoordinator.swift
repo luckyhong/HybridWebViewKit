@@ -99,6 +99,16 @@ final class HybridWebNavigationCoordinator: NSObject, WKNavigationDelegate {
         session?.adopt(download)
     }
 
+    // MARK: - Authentication
+
+    func webView(
+        _ webView: WKWebView,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        HybridWebAuthenticationDispatcher.answer(challenge, in: session, completionHandler: completionHandler)
+    }
+
     // MARK: - Progress
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {

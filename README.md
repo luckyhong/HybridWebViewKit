@@ -44,6 +44,8 @@ splits those concerns and makes trust explicit:
 - **Secure by default.** HTTPS only unless you opt in, custom schemes are allow-listed, dangerous URLs
   (`javascript:`, top-level `data:`, stray `file:`) are always blocked, and bridge calls are authorized
   per **origin, frame and method**. The origin comes from WebKit, never from the message payload.
+- **Authentication and pinning.** Answer HTTP authentication and client certificate challenges with
+  your own handler, and pin servers' public keys; a failed pin check cannot be overruled.
 - **A robust bridge.** Versioned wire protocol, handshake, size and depth limits, rate limiting,
   timeouts, and cancellation of every pending call when the page changes. Every call is answered
   exactly once; internal errors never leak details to the page.
@@ -53,7 +55,7 @@ splits those concerns and makes trust explicit:
   `HybridWebViewController`, and reusable parts: progress bar, toolbar, navigation item coordinator
   and page state view.
 - **Modern Swift.** Swift 6 language mode with complete concurrency checking, no `@unchecked Sendable`,
-  no singletons, and **zero third-party dependencies** (UIKit and WebKit only).
+  no singletons, and **zero third-party dependencies** (Apple system frameworks only).
 - **Well tested.** 220+ XCTest cases run on the iOS Simulator without an app host, including real
   `WKWebView` loads against a local HTTP server; the JavaScript SDK shares protocol fixtures with the
   Swift tests.

@@ -33,7 +33,7 @@ CHECKED_ROOTS = ("Sources/", "Tests/", "Package.swift")
 ALLOWED_IMPORTS = {
     "Foundation", "UIKit", "WebKit", "Combine", "Network", "Photos", "PhotosUI", "AVFoundation",
     "CoreLocation", "QuickLook", "UniformTypeIdentifiers", "SafariServices", "os", "Dispatch", "ImageIO",
-    "CoreGraphics", "QuartzCore", "PackageDescription",
+    "CoreGraphics", "QuartzCore", "PackageDescription", "CryptoKit", "Security",
 }
 TEST_ONLY_IMPORTS = {"XCTest"}
 CORE_FORBIDDEN_IMPORTS = {"UIKit", "WebKit", "Combine"}

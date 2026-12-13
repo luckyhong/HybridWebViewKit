@@ -151,6 +151,20 @@ final class HybridWebSessionLifecycleTests: RuntimeTestCase {
         XCTAssertEqual(sink.events.filter { $0 == .sessionClosed }.count, 1)
     }
 
+    func testClosedSessionRefusesLoadsStartedOnItsWebView() async throws {
+        server.route("/after", response: .html("<p>after</p>"))
+        let session = try makeSession(browserConfiguration("/after"))
+        session.close()
+
+        session.webView.load(URLRequest(url: server.url("/after")))
+        for _ in 0..<100 where session.webView.isLoading {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(requestedPaths().isEmpty)
+        XCTAssertEqual(session.state.phase, .closed)
+    }
+
     func testSessionIsReleasedAfterClose() async throws {
         server.route("/page", response: .html("<p>page</p>"))
         weak var weakSession: HybridWebSession?
@@ -217,6 +231,56 @@ final class HybridWebSessionLifecycleTests: RuntimeTestCase {
         await group.invalidateAll(removing: [])
         XCTAssertEqual(second.state.phase, .closed)
         XCTAssertTrue(group.liveSessions.isEmpty)
+    }
+
+    func testConflictingPinsOnSharedStoreAreRejected() throws {
+        guard #available(iOS 17, *) else { throw XCTSkip("Identified data stores need iOS 17") }
+        let store = UUID()
+        let hash = Data(repeating: 7, count: 32).base64EncodedString()
+        var pinned = HybridWebSessionConfiguration.localDocument(html: "<p>pinned</p>")
+        pinned.dataStore = .identified(store)
+        pinned.navigation.publicKeyPins = [HybridWebPublicKeyPin(host: "api.example.com", sha256Base64: [hash])]
+        var unpinned = HybridWebSessionConfiguration.localDocument(html: "<p>unpinned</p>")
+        unpinned.dataStore = .identified(store)
+
+        let first = try HybridWebSession(configuration: pinned)
+        // The same pins, spelled with another host case, share the store.
+        var samePins = pinned
+        samePins.navigation.publicKeyPins = [HybridWebPublicKeyPin(host: "API.example.com", sha256Base64: [hash])]
+        let second = try HybridWebSession(configuration: samePins)
+        assertConflict(unpinned)
+
+        first.close()
+        first.close()
+        second.close()
+        // The store's connections and cache outlive its sessions, so its pins stay fixed.
+        assertConflict(unpinned)
+        try HybridWebSession(configuration: samePins).close()
+    }
+
+    func testStoreFirstUsedWithoutPinsNeverAcceptsPins() throws {
+        guard #available(iOS 17, *) else { throw XCTSkip("Identified data stores need iOS 17") }
+        let store = UUID()
+        var unpinned = HybridWebSessionConfiguration.localDocument(html: "<p>unpinned</p>")
+        unpinned.dataStore = .identified(store)
+        var pinned = unpinned
+        pinned.navigation.publicKeyPins = [
+            HybridWebPublicKeyPin(host: "api.example.com", sha256Base64: [Data(repeating: 8, count: 32).base64EncodedString()]),
+        ]
+
+        try HybridWebSession(configuration: unpinned).close()
+        assertConflict(pinned)
+        try HybridWebSession(configuration: unpinned).close()
+    }
+
+    private func assertConflict(
+        _ configuration: HybridWebSessionConfiguration,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertThrowsError(try HybridWebSession(configuration: configuration), file: file, line: line) { error in
+            XCTAssertEqual(error as? HybridWebConfigurationError, .conflictingPublicKeyPins, file: file, line: line)
+        }
     }
 
     func testInvalidConfigurationThrows() {

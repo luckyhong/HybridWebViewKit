@@ -113,7 +113,35 @@ public struct HybridWebSessionConfiguration: Sendable {
         if case .identified = dataStore {
             guard #available(iOS 17, *) else { throw .unavailableOnThisOSVersion("identified data store") }
         }
-        return self
+        return try withValidatedPins()
+    }
+
+    /// Validates every host, merges pins that share a host and subdomain flag, validates every hash and
+    /// requires an isolated data store.
+    private func withValidatedPins() throws(HybridWebConfigurationError) -> Self {
+        guard !navigation.publicKeyPins.isEmpty else { return self }
+        var merged: [HybridWebPublicKeyPin] = []
+        for pin in navigation.publicKeyPins {
+            guard HybridWebPublicKeyPin.isValidHost(pin.host) else { throw .invalidPublicKeyPin(pin.host) }
+            let host = HybridWebPublicKeyPin.normalizedHost(pin.host)
+            if let index = merged.firstIndex(where: {
+                HybridWebPublicKeyPin.normalizedHost($0.host) == host && $0.includesSubdomains == pin.includesSubdomains
+            }) {
+                merged[index].sha256Base64.formUnion(pin.sha256Base64)
+            } else {
+                merged.append(pin)
+            }
+        }
+        for pin in merged {
+            let valid = !pin.sha256Base64.isEmpty && pin.sha256Base64.allSatisfy {
+                Data(base64Encoded: $0)?.count == 32
+            }
+            guard valid else { throw .invalidPublicKeyPin(pin.host) }
+        }
+        if case .default = dataStore { throw .publicKeyPinsRequireIsolatedDataStore }
+        var result = self
+        result.navigation.publicKeyPins = merged
+        return result
     }
 
     private func validateContent() throws(HybridWebConfigurationError) {

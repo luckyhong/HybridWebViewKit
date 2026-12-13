@@ -74,6 +74,44 @@ final class HybridWebSessionLoadingTests: RuntimeTestCase {
         XCTAssertEqual(state.phase, .failed(.httpStatus(500, url: server.url("/broken"))))
     }
 
+    func testBasicChallengeUsesCredentialHandler() async throws {
+        routeBasicProtectedPage()
+        var configuration = browserConfiguration("/secret")
+        configuration.dataStore = .nonPersistent
+        let session = try makeSession(configuration)
+        session.authenticationHandler = HybridWebHTTPCredentialHandler(
+            credentials: ["127.0.0.1": URLCredential(user: "u", password: "p", persistence: .forSession)],
+            allowsInsecureTransport: true
+        )
+        session.load()
+        let state = try await session.waitForState { $0.phase == .finished && $0.pageTitle == "Secret" }
+        XCTAssertEqual(state.httpStatusCode, 200)
+        XCTAssertEqual(server.receivedRequests.last { $0.path == "/secret" }?.header("Authorization"), "Basic dTpw")
+    }
+
+    func testBasicChallengeWithoutHandlerShowsServerResponse() async throws {
+        routeBasicProtectedPage()
+        var configuration = browserConfiguration("/secret")
+        configuration.dataStore = .nonPersistent
+        let session = try makeSession(configuration)
+        session.load()
+        let state = try await session.waitForFinish()
+        XCTAssertEqual(state.phase, .finished)
+        XCTAssertEqual(state.httpStatusCode, 401)
+        XCTAssertFalse(server.receivedRequests.contains { $0.header("Authorization") != nil })
+    }
+
+    private func routeBasicProtectedPage() {
+        server.route("/secret") { request in
+            guard request.header("Authorization") != nil else {
+                var response = LocalHTTPResponse.html("<title>Denied</title>", status: 401)
+                response.headers["WWW-Authenticate"] = "Basic realm=\"t\""
+                return response
+            }
+            return .html("<title>Secret</title><p>ok</p>")
+        }
+    }
+
     func testUnreachableHostFails() async throws {
         let closed = LocalHTTPServer()
         try await closed.start()

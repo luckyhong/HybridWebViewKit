@@ -105,6 +105,16 @@ Built-in bridge plugins live in the separate products `HybridWebCapabilities` an
 - ``HybridWebDebugOptions``
 - ``HybridWebSessionGroup``
 
+### Authentication
+
+- <doc:Authentication>
+- ``HybridWebAuthenticationChallengeHandling``
+- ``HybridWebAuthenticationResponse``
+- ``HybridWebAuthenticationHandlerChain``
+- ``HybridWebHTTPCredentialHandler``
+- ``HybridWebPublicKeyPin``
+- ``HybridWebPinFailureReason``
+
 ### Host services
 
 - ``HybridWebDialogPresenting``

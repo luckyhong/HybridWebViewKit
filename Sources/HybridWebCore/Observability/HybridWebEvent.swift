@@ -25,6 +25,8 @@ public enum HybridWebEvent: Sendable, Equatable {
     case bridgeMessageRejected(origin: String?, method: String?, errorCode: HybridWebBridgeErrorCode)
     /// A download changed state.
     case download(url: HybridWebRedactedURL, phase: HybridWebDownloadPhase)
+    /// A server trust challenge failed a public key pin check; the connection was cancelled.
+    case publicKeyPinMismatch(host: String, reason: HybridWebPinFailureReason)
     /// The session released its web view.
     case sessionClosed
 }

@@ -35,6 +35,8 @@ final class DemoEventLog: HybridWebObservabilitySink {
             "bridge rejected \(method ?? "-"): \(errorCode.rawValue)"
         case .download(let url, let phase):
             "download \(phase.rawValue) \(url)"
+        case .publicKeyPinMismatch(let host, let reason):
+            "public key pin mismatch for \(host): \(reason)"
         case .sessionClosed:
             "session closed"
         }

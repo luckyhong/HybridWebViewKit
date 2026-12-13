@@ -9,6 +9,7 @@ path (`..`), so it always builds against the sources in this repository.
 | Local document | A self-sizing `HybridWebView` between native views; `HybridWebHTMLDocument` with its Content Security Policy; following dark mode with an appearance adapter; links opening externally |
 | Hybrid page | A page served from a virtual host (`demo-app://playground`), the standard plugins from `HybridWebCapabilities`, a custom typed plugin with an event, and calls refused by access rules |
 | Navigation policy | A screen composed from `HybridWebView`, `HybridWebProgressBar` and `HybridWebNavigationItemCoordinator`; a host policy that cancels and routes; built-in rules for plain HTTP and unknown schemes |
+| Basic authentication | `HybridWebHTTPCredentialHandler` as the session's authentication handler, with a non-persistent data store. Enter the address, user name and password of a Basic-protected https page you control; the demo contains no account |
 
 Diagnostic events of every session are printed to the console (`Logger` subsystem `HybridWebDemo`). In
 debug builds the web views can be inspected with Safari's Develop menu.

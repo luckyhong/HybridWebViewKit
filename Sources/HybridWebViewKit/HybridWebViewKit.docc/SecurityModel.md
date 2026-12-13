@@ -89,6 +89,29 @@ scripts (height measurement, appearance adapters) run in a separate `WKContentWo
 neither see nor replace them. The package never overrides `navigator.userAgent` with script; user agent
 changes go through WebKit, so HTTP headers and JavaScript agree.
 
+### Authentication and public key pins
+
+Authentication challenges of the web view and its downloads go through one dispatcher; see
+<doc:Authentication>. Public key pins in ``HybridWebNavigationConfiguration/publicKeyPins`` are checked
+before your ``HybridWebSession/authenticationHandler`` is asked. A failed pin check cancels the connection
+and records ``HybridWebEvent/publicKeyPinMismatch(host:reason:)``; no host handler can overrule it. After
+``HybridWebSession/close()`` the web view cancels every navigation and authentication challenge for as long
+as the session exists, so it cannot be used to reach a pinned host without the check.
+
+Because web views on one data store share TLS connections, a session with pins needs a data store of its
+own (``HybridWebDataStorePolicy/nonPersistent`` or ``HybridWebDataStorePolicy/identified(_:)``), and an
+identified store keeps one set of pins for its whole life, across sessions and launches. Within a running
+process only a new identifier allows other pins; removing the store's data first is what makes it safe to
+use other pins with the same identifier in a later launch. Requests that bypass the web view's
+delegates, such as those of a Service Worker, are not covered by pinning.
+
+Without a handler, the session supplies no credentials of its own; under default handling the system may
+still use credentials it has stored. The built-in ``HybridWebHTTPCredentialHandler`` does not answer a
+protection space that would send the password in clear text (`receivesCredentialSecurely == false`, such
+as Basic over plain `http`) unless `allowsInsecureTransport` is `true`; Digest and NTLM, which do not
+transmit the password itself, may be answered over `http`. It answers only the first attempt, so a wrong
+password cannot cause a retry loop.
+
 ### Process termination and dialogs
 
 When the web content process terminates, the session reloads automatically within the limits of

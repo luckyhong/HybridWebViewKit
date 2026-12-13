@@ -23,6 +23,7 @@ JavaScript 桥与原生通信的可信 Hybrid 页面。
   （只对可信 origin 开放桥）。会话的模式在创建时确定，之后不会被隐式升级。
 - **默认安全。** 默认只允许 HTTPS；自定义 scheme 需白名单放行；`javascript:`、顶层 `data:`、游离的 `file:`
   一律拦截；桥调用按 **origin、frame、method** 三个维度鉴权，origin 取自 WebKit，绝不信任消息体自报。
+- **认证挑战与公钥固定。** 用自己的处理器应答 HTTP 认证和客户端证书挑战，并可固定服务器公钥；固定校验失败无法被推翻。
 - **健壮的桥。** 带版本的线协议、握手、消息大小与嵌套深度限制、限流、超时；页面切换时取消所有未完成调用。
   每个调用恰好应答一次，内部错误不向页面泄露细节。
 - **只提供机制，不含业务。** 导航策略链、Header / Cookie Provider、弹窗、下载、路由钩子，登录、路由、支付等
@@ -30,7 +31,7 @@ JavaScript 桥与原生通信的可信 Hybrid 页面。
 - **可组合的 UI。** 可嵌入的 `HybridWebView`（铺满或自适应高度）、开箱即用的 `HybridWebViewController`，
   以及进度条、工具栏、导航项协调器、页面状态视图等可复用部件。
 - **现代 Swift。** Swift 6 语言模式 + 完整并发检查，无 `@unchecked Sendable`、无单例，**零三方依赖**
-  （只用 UIKit 与 WebKit）。
+  （只用 Apple 系统框架）。
 - **测试充分。** 220+ 个 XCTest 在 iOS 模拟器上无宿主运行，包含基于本地 HTTP 服务的真实 `WKWebView` 加载；
   JS SDK 与 Swift 测试共享同一份协议样例。
 
