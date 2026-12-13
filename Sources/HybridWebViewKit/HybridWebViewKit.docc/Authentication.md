@@ -194,8 +194,29 @@ A popup window shares its opener's data store, so its cookies are the opener's, 
 to its own session's main-frame commits. With a non-persistent or identified store, a cookie set inside a
 popup, such as by a login page shown there, therefore reaches the app on the opener's next main-frame
 commit or the next change of a synchronized cookie on the app's side, not when the popup's page commits.
-To pick up such cookies as soon as the popup navigates, start a ``HybridWebCookieSync`` with the same
-domains for the popup's session as well, for example in ``HybridWebPopupPresenting/present(popup:openedBy:)``.
+To pick up such cookies as soon as the popup's pages commit, also synchronize the popup's session, one
+way only: create a ``HybridWebCookieSync`` for it with `direction: .webToNative` and the same
+`nativeStorage`, `domains` and `includesHTTPOnlyCookies` as the opener's sync. Its initial alignment and
+later rounds never write to the web side, so it cannot roll back a cookie the page just set or deleted
+there. A second sync in the default ``HybridWebCookieSyncDirection/bidirectional`` direction would first
+copy the app's values to the web side and could undo such changes. ``HybridWebPopupPresenting/present(popup:openedBy:)``
+is synchronous, so call ``HybridWebCookieSync/start()`` from a `Task`, and keep a strong reference to the
+sync while the popup is open: releasing it stops it, and so does closing the popup. Alternatively, use the
+``HybridWebDataStorePolicy/default`` store.
+
+```swift
+func present(popup: HybridWebSession, openedBy opener: HybridWebSession) {
+    let sync = HybridWebCookieSync(
+        session: popup,
+        domains: [.domainAndSubdomains("example.com")],
+        direction: .webToNative,
+        includesHTTPOnlyCookies: true
+    )
+    popupCookieSyncs[popup.id] = sync // Remove it when the popup is dismissed or closed.
+    Task { await sync.start() }
+    // Show the popup.
+}
+```
 
 The sync identifies a cookie by name, domain and path, ignoring a leading dot, so a host-only cookie and
 a domain cookie with the same name and path count as one cookie. After a copy the other side may hold
