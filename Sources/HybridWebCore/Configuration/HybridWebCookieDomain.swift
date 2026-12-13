@@ -3,7 +3,7 @@ import Foundation
 /// Selects cookies by domain.
 ///
 /// The domain is compared without a leading dot and without regard to letter case. A domain that is
-/// empty once a leading dot is removed (`""` or `"."`) selects nothing useful; ``HybridWebCookieSync``
+/// empty once a leading dot is removed (`""` or `"."`) selects nothing useful; `HybridWebCookieSync`
 /// treats it as a programming error.
 public struct HybridWebCookieDomain: Sendable, Hashable {
     private enum Kind: Sendable, Hashable {
