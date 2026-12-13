@@ -72,7 +72,8 @@ private struct DERElement {
                 cursor += 1
             }
         }
-        guard length <= limit - cursor else { return nil }
+        // At most four length bytes cannot overflow a 64-bit Int, but stay safe where Int is narrower.
+        guard length >= 0, length <= limit - cursor else { return nil }
         return DERElement(tag: tag, start: offset, contentStart: cursor, end: cursor + length)
     }
 }

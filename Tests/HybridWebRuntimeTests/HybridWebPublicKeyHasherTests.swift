@@ -10,6 +10,9 @@ import XCTest
 ///     openssl req -x509 -newkey rsa:3072 -nodes -subj /CN=pin.test -days 3650 -keyout k.pem -out c.pem
 ///     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=pin.test -days 3650 -keyout k.pem -out c.pem
 ///     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -subj /CN=pin.test -days 3650 -keyout k.pem -out c.pem
+///     openssl req -x509 -x509v1 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=pin.test -days 3650 -keyout k.pem -out c.pem
+///
+/// The last one is a version 1 certificate: its `TBSCertificate` has no `[0] version` field.
 ///
 /// `der` is `openssl x509 -in c.pem -outform der | base64`.
 /// `spkiSHA256` is
@@ -82,6 +85,17 @@ final class HybridWebPublicKeyHasherTests: XCTestCase {
                 """,
             spkiSHA256: "DmfNp6DE3SxiW8uTqn97ljvOh1IM11nYhArkxhXZRe4="
         ),
+        Fixture(
+            name: "ecP256v1",
+            der: """
+                MIIBHzCBxwIUNK6axNQO8x1at6PMvrB1bF0w1I4wCgYIKoZIzj0EAwIwEzERMA8GA1UEAwwIcGluLnRlc3QwHhcNMjYxMjEz
+                MDQ1OTQ0WhcNMzYxMjEwMDQ1OTQ0WjATMREwDwYDVQQDDAhwaW4udGVzdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABFeo
+                L7+Ofr6utDOGL0fgY3KjUkcpxvQ5QaiKqWjIuhJ85mnKNAj3M1JDJPio38SQSjB5d84J66qBNSGNQ0Zz8I4wCgYIKoZIzj0E
+                AwIDRwAwRAIgZcvjVubC3AxVmHJC9aKYjrNlAda2RmFVraTmt2u0ATACICu3Rp9YOruJ3SKkHLifFwSkfw5RNFw1Rp4rusIe
+                9s4G
+                """,
+            spkiSHA256: "CkR0eG264OZMG3UlGOTDf1S6x/2F6xDI9yFBgLqD0/8="
+        ),
     ]
 
     static func decode(_ base64: String) -> Data? {
@@ -120,6 +134,39 @@ final class HybridWebPublicKeyHasherTests: XCTestCase {
         XCTAssertNil(HybridWebPublicKeyHasher.spkiSHA256(certificateDER: Data([0x30, 0x84, 0xFF, 0xFF, 0xFF, 0xFF])))
         XCTAssertNil(HybridWebPublicKeyHasher.spkiSHA256(certificateDER: Data([0x30, 0x85, 0x00, 0x00, 0x00, 0x00, 0x01])))
         XCTAssertNil(HybridWebPublicKeyHasher.spkiSHA256(certificateDER: Data([0x04, 0x00])))
+    }
+
+    func testVersion1CertificateHasNoVersionField() throws {
+        let fixture = try XCTUnwrap(Self.fixtures.first { $0.name == "ecP256v1" })
+        let der = try XCTUnwrap(Self.decode(fixture.der))
+        // SEQUENCE (4-byte header), then the TBSCertificate SEQUENCE (3-byte header) starts with the serial INTEGER.
+        XCTAssertEqual(der[der.startIndex + 7], 0x02)
+        XCTAssertEqual(HybridWebPublicKeyHasher.spkiSHA256(certificateDER: der)?.base64EncodedString(), fixture.spkiSHA256)
+    }
+
+    func testMalformedInnerElementsAreUnreadable() {
+        // The serial number inside the TBSCertificate uses the indefinite length form (0x80).
+        XCTAssertNil(HybridWebPublicKeyHasher.subjectPublicKeyInfo(certificateDER: Data([
+            0x30, 0x07, 0x30, 0x05, 0x02, 0x80, 0x01, 0x00, 0x00,
+        ])))
+        // The serial number claims 5 bytes, more than its TBSCertificate holds, though the input has them.
+        XCTAssertNil(HybridWebPublicKeyHasher.subjectPublicKeyInfo(certificateDER: Data([
+            0x30, 0x0A, 0x30, 0x04, 0x02, 0x05, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
+        ])))
+        // The TBSCertificate's sixth element, where the SubjectPublicKeyInfo belongs, is not a SEQUENCE.
+        XCTAssertNil(HybridWebPublicKeyHasher.subjectPublicKeyInfo(certificateDER: Self.minimalCertificate(spki: [0x04, 0x00])))
+        // The same structure with a SEQUENCE there is read.
+        XCTAssertEqual(
+            HybridWebPublicKeyHasher.subjectPublicKeyInfo(certificateDER: Self.minimalCertificate(spki: [0x30, 0x00])),
+            Data([0x30, 0x00])
+        )
+    }
+
+    /// A version 1 certificate whose fields are empty, with `spki` as the sixth TBSCertificate element.
+    private static func minimalCertificate(spki: [UInt8]) -> Data {
+        let tbsContent: [UInt8] = [0x02, 0x01, 0x01] + [0x30, 0x00] + [0x30, 0x00] + [0x30, 0x00] + [0x30, 0x00] + spki
+        let tbs: [UInt8] = [0x30, UInt8(tbsContent.count)] + tbsContent
+        return Data([0x30, UInt8(tbs.count)] + tbs)
     }
 
     func testTruncatedCertificateIsUnreadable() throws {
