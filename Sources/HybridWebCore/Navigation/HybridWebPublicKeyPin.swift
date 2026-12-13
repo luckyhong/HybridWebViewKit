@@ -1,0 +1,58 @@
+import Foundation
+
+/// A declarative public key pin for a host.
+///
+/// A session whose navigation configuration lists pins trusts a server for a matching host only when
+/// the server's certificate chain contains a certificate whose SubjectPublicKeyInfo SHA-256 hash is
+/// one of ``sha256Base64``. Pins can only be used with an isolated data store; see
+/// ``HybridWebConfigurationError/publicKeyPinsRequireIsolatedDataStore``.
+///
+/// Configure at least two hashes per host (the current key and a backup key) so a key rotation does
+/// not lock users out.
+public struct HybridWebPublicKeyPin: Sendable, Hashable {
+    /// The pinned host, compared case-insensitively.
+    public var host: String
+    /// Whether subdomains of ``host`` are pinned as well.
+    public var includesSubdomains: Bool
+    /// Base64 encoded SHA-256 hashes (32 bytes each) of acceptable SubjectPublicKeyInfo structures.
+    public var sha256Base64: Set<String>
+
+    public init(host: String, includesSubdomains: Bool = false, sha256Base64: Set<String>) {
+        self.host = host
+        self.includesSubdomains = includesSubdomains
+        self.sha256Base64 = sha256Base64
+    }
+
+    /// Whether this pin applies to `host`. Both sides are compared lower-cased.
+    public func matches(host candidate: String) -> Bool {
+        let candidate = candidate.lowercased()
+        let pinned = host.lowercased()
+        if candidate == pinned { return true }
+        return includesSubdomains && candidate.hasSuffix("." + pinned)
+    }
+}
+
+/// Why a server trust challenge failed a public key pin check.
+public enum HybridWebPinFailureReason: Sendable, Equatable {
+    /// The system did not trust the certificate chain.
+    case untrusted
+    /// The chain is trusted, but none of its keys matches a pinned hash.
+    case noMatchingKey
+    /// A certificate or its public key could not be read.
+    case unreadableCertificate
+}
+
+extension HybridWebNavigationConfiguration {
+    /// The union of the decoded hashes of every pin that matches `host`, or `nil` when no pin matches.
+    package func pinnedKeyHashes(forHost host: String) -> Set<Data>? {
+        let matching = publicKeyPins.filter { $0.matches(host: host) }
+        guard !matching.isEmpty else { return nil }
+        var hashes = Set<Data>()
+        for pin in matching {
+            for value in pin.sha256Base64 {
+                if let data = Data(base64Encoded: value), data.count == 32 { hashes.insert(data) }
+            }
+        }
+        return hashes
+    }
+}

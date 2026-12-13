@@ -20,4 +20,11 @@ public enum HybridWebConfigurationError: Error, Sendable, Equatable {
     case bridgePluginsRequireHybridMode
     /// A bridge plugin, method or event name is invalid or registered twice. The associated value names it.
     case invalidBridgeRegistration(String)
+    /// A public key pin has no hashes, or a hash is not a Base64 encoded 32-byte SHA-256 value.
+    /// The associated value is the pin's host.
+    case invalidPublicKeyPin(String)
+    /// Public key pins are configured on a session that uses the shared default data store.
+    case publicKeyPinsRequireIsolatedDataStore
+    /// Another session on the same identified data store uses a different set of pins.
+    case conflictingPublicKeyPins
 }

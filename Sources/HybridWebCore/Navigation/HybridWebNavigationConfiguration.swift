@@ -21,6 +21,9 @@ public struct HybridWebNavigationConfiguration: Sendable {
     public var untrustedNavigationInHybridMode: HybridWebUntrustedNavigationBehavior
     /// How main-frame responses with an HTTP error status (400 and above) are treated.
     public var httpErrors: HybridWebHTTPErrorPolicy
+    /// Public key pins. Hosts that match a pin are trusted only with a pinned key; the host handler
+    /// cannot override a mismatch. Requires an isolated data store (see ``HybridWebDataStorePolicy``).
+    public var publicKeyPins: [HybridWebPublicKeyPin]
 
     public init(
         hostPolicies: [any HybridWebNavigationPolicy] = [],
@@ -30,7 +33,8 @@ public struct HybridWebNavigationConfiguration: Sendable {
         insecureHTTP: HybridWebInsecureHTTPPolicy = .blocked,
         newWindowBehavior: HybridWebNewWindowBehavior = .loadInCurrentView,
         untrustedNavigationInHybridMode: HybridWebUntrustedNavigationBehavior = .allowWithoutBridge,
-        httpErrors: HybridWebHTTPErrorPolicy = .showsServerPage
+        httpErrors: HybridWebHTTPErrorPolicy = .showsServerPage,
+        publicKeyPins: [HybridWebPublicKeyPin] = []
     ) {
         self.hostPolicies = hostPolicies
         self.asyncHostPolicy = asyncHostPolicy
@@ -40,6 +44,7 @@ public struct HybridWebNavigationConfiguration: Sendable {
         self.newWindowBehavior = newWindowBehavior
         self.untrustedNavigationInHybridMode = untrustedNavigationInHybridMode
         self.httpErrors = httpErrors
+        self.publicKeyPins = publicKeyPins
     }
 }
 
