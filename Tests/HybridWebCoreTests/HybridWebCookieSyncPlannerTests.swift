@@ -45,6 +45,35 @@ final class HybridWebCookieSyncPlannerTests: XCTestCase {
         return planner
     }
 
+    /// Runs rounds until a plan is empty or `limit` rounds wrote something. Each store keeps a written
+    /// value as mapped by its table (values not in the table are kept as written).
+    private func runRounds(
+        _ planner: inout HybridWebCookieSyncPlanner,
+        native: inout [HybridWebCookie],
+        web: inout [HybridWebCookie],
+        webStores: [String: String],
+        nativeStores: [String: String],
+        limit: Int = 10
+    ) -> (rounds: Int, rejected: [HybridWebCookie]) {
+        func store(_ cookie: HybridWebCookie, in cookies: inout [HybridWebCookie], mapping: [String: String]) {
+            cookies.removeAll { $0.key == cookie.key }
+            var stored = cookie
+            stored.value = mapping[cookie.value] ?? cookie.value
+            cookies.append(stored)
+        }
+        var rounds = 0
+        var rejected: [HybridWebCookie] = []
+        while rounds < limit {
+            let plan = planner.plan(native: native, web: web, now: now)
+            if plan == .empty { break }
+            rounds += 1
+            plan.toWeb.forEach { store($0, in: &web, mapping: webStores) }
+            plan.toNative.forEach { store($0, in: &native, mapping: nativeStores) }
+            rejected += planner.recordObserved(native: native, web: web, now: now)
+        }
+        return (rounds, rejected)
+    }
+
     func testInitialPlanCopiesNativeFirst() {
         var planner = makePlanner()
         let nativeA = cookie("a", "1", domain: ".Example.com", sameSite: nil)
@@ -314,6 +343,54 @@ final class HybridWebCookieSyncPlannerTests: XCTestCase {
         let rewritten = cookie("a", "2", sameSite: .strict)
         XCTAssertEqual(planner.recordObserved(native: [written], web: [rewritten], now: now), [])
         XCTAssertEqual(planner.plan(native: [written], web: [rewritten], now: now), .empty)
+    }
+
+    func testOverwriteRefusedByTargetIsRejectedNotRolledBack() {
+        var planner = aligned([cookie("a", "1")])
+        XCTAssertEqual(
+            planner.plan(native: [cookie("a", "2")], web: [cookie("a", "1")], now: now),
+            HybridWebCookieSyncPlan(toWeb: [cookie("a", "2")])
+        )
+        // The web store refused the overwrite and still holds its old cookie.
+        let rejected = planner.recordObserved(native: [cookie("a", "2")], web: [cookie("a", "1")], now: now)
+        XCTAssertEqual(rejected.map(\.name), ["a"])
+        XCTAssertEqual(rejected.map(\.domain), ["example.com"])
+        XCTAssertEqual(rejected, [cookie("a", "2")])
+        // The app's new value is not rolled back.
+        XCTAssertEqual(planner.plan(native: [cookie("a", "2")], web: [cookie("a", "1")], now: now), .empty)
+        // A later native change is planned normally.
+        XCTAssertEqual(
+            planner.plan(native: [cookie("a", "3")], web: [cookie("a", "1")], now: now),
+            HybridWebCookieSyncPlan(toWeb: [cookie("a", "3")])
+        )
+    }
+
+    func testInverseValueRewritesSettle() {
+        var planner = aligned([cookie("a", "0")])
+        var native = [cookie("a", "x")]
+        var web = [cookie("a", "0")]
+        // The web store keeps `x` as `y`, the native store keeps `y` as `x`.
+        let result = runRounds(
+            &planner, native: &native, web: &web,
+            webStores: ["x": "y"], nativeStores: ["y": "x"]
+        )
+        XCTAssertLessThanOrEqual(result.rounds, 3)
+        XCTAssertEqual(result.rejected, [])
+        XCTAssertEqual(planner.plan(native: native, web: web, now: now), .empty)
+    }
+
+    func testRecurringValueRewriteCycleSettles() {
+        var planner = aligned([cookie("a", "0")])
+        var native = [cookie("a", "x")]
+        var web = [cookie("a", "0")]
+        // x -> y (web) -> z (native) -> w (web) -> x (native): the web side's first rewrite recurs.
+        let result = runRounds(
+            &planner, native: &native, web: &web,
+            webStores: ["x": "y", "z": "w"], nativeStores: ["y": "z", "w": "x"]
+        )
+        XCTAssertLessThanOrEqual(result.rounds, 5)
+        XCTAssertEqual(result.rejected, [])
+        XCTAssertEqual(planner.plan(native: native, web: web, now: now), .empty)
     }
 
     func testEmptyRoundNeedsNoRecordObserved() {

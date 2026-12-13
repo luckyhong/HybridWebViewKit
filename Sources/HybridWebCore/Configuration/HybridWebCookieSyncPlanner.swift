@@ -65,6 +65,29 @@ package struct HybridWebCookieSyncPlanner {
         var httpOnlyKeys: Set<HybridWebCookieKey> = []
     }
 
+    /// A value a store kept in place of the value written to it.
+    private struct ValueRewrite: Hashable {
+        var key: HybridWebCookieKey
+        var written: String
+        var held: String
+    }
+
+    /// What the last round wrote to and deleted from one side.
+    private struct PendingChanges {
+        var writes: [HybridWebCookie] = []
+        var deletes: [HybridWebCookieKey] = []
+        /// The normalized cookies the side held before the round under the written keys.
+        var before: Store = [:]
+    }
+
+    /// What the planner learned about how one side stores cookies.
+    private struct StoreMemory {
+        /// Normalized cookies the side refused to store; never written to it again.
+        var rejected: Set<HybridWebCookie> = []
+        /// Values the side kept in place of written ones, or changed to while a round ran.
+        var valueRewrites: Set<ValueRewrite> = []
+    }
+
     private let domains: [HybridWebCookieDomain]
     private let direction: HybridWebCookieSyncDirection
     private let includesHTTPOnly: Bool
@@ -73,13 +96,10 @@ package struct HybridWebCookieSyncPlanner {
     private var nativeSnapshot: Store?
     private var webSnapshot: Store?
     /// Writes and deletions planned in the last round, checked against the stores in `recordObserved`.
-    private var pendingToWeb: [HybridWebCookie] = []
-    private var pendingToNative: [HybridWebCookie] = []
-    private var pendingDeleteFromWeb: [HybridWebCookieKey] = []
-    private var pendingDeleteFromNative: [HybridWebCookieKey] = []
-    /// Normalized cookies each side refused to store; never written to that side again.
-    private var rejectedByWeb: Set<HybridWebCookie> = []
-    private var rejectedByNative: Set<HybridWebCookie> = []
+    private var pendingWeb = PendingChanges()
+    private var pendingNative = PendingChanges()
+    private var webMemory = StoreMemory()
+    private var nativeMemory = StoreMemory()
 
     package init(domains: [HybridWebCookieDomain], direction: HybridWebCookieSyncDirection, includesHTTPOnly: Bool) {
         self.domains = domains
@@ -104,7 +124,7 @@ package struct HybridWebCookieSyncPlanner {
         if copiesToWeb {
             plan.toWeb = nativeSide.entries.values
                 .filter { $0.normalized != webSide.entries[$0.normalized.key]?.normalized }
-                .filter { !rejectedByWeb.contains($0.normalized) && !webSide.httpOnlyKeys.contains($0.normalized.key) }
+                .filter { !webMemory.rejected.contains($0.normalized) && !webSide.httpOnlyKeys.contains($0.normalized.key) }
                 .map(\.original)
         }
         if copiesToNative {
@@ -113,7 +133,7 @@ package struct HybridWebCookieSyncPlanner {
                     guard let existing = nativeSide.entries[entry.normalized.key] else { return true }
                     return direction == .webToNative && existing.normalized != entry.normalized
                 }
-                .filter { !rejectedByNative.contains($0.normalized) && !nativeSide.httpOnlyKeys.contains($0.normalized.key) }
+                .filter { !nativeMemory.rejected.contains($0.normalized) && !nativeSide.httpOnlyKeys.contains($0.normalized.key) }
                 .map(\.original)
         }
         return finish(plan, native: nativeSide.entries, web: webSide.entries)
@@ -137,14 +157,14 @@ package struct HybridWebCookieSyncPlanner {
         var plan = HybridWebCookieSyncPlan()
         if copiesToWeb {
             for key in nativeChanges {
-                Self.propagate(key, from: nativeSide.entries, to: webSide, rejected: rejectedByWeb,
+                Self.propagate(key, from: nativeSide.entries, to: webSide, rejected: webMemory.rejected,
                                writes: &plan.toWeb, deletes: &plan.deleteFromWeb)
             }
         }
         if copiesToNative {
             // When both sides changed the same cookie and native changes are copied, native wins.
             for key in webChanges where !(copiesToWeb && nativeChanges.contains(key)) {
-                Self.propagate(key, from: webSide.entries, to: nativeSide, rejected: rejectedByNative,
+                Self.propagate(key, from: webSide.entries, to: nativeSide, rejected: nativeMemory.rejected,
                                writes: &plan.toNative, deletes: &plan.deleteFromNative)
             }
         }
@@ -152,19 +172,26 @@ package struct HybridWebCookieSyncPlanner {
     }
 
     /// Checks the last round's writes and deletions against the stores' state after them, and returns the
-    /// planned cookies a store refused, that is, whose key it does not hold at all.
+    /// planned cookies a store refused.
     ///
     /// Only the target side's snapshot entries for the keys written or deleted in the last round take the
     /// observed state, so every other entry keeps the state expected before the round and a change either
-    /// store made while the round ran is still seen, and copied, by the next round. For a written key:
+    /// store made while the round ran is still seen, and copied, by the next round. For a written key, in
+    /// this order:
     /// - absent: refused. It is recorded as absent (and never deleted at its source) and not written to that
     ///   side again. A written cookie the target deleted before the re-read is indistinguishable from a
     ///   refused one and is reported as refused as well.
     /// - held only as an excluded HTTP-only cookie: not refused; recorded as absent.
     /// - held with the written value but other attributes: rewritten by the store; the rewritten cookie
     ///   becomes the snapshot.
+    /// - held with another value that this store kept before in place of the same written value, or that
+    ///   the other store rewrote into the written value: a value rewrite already seen, taken as stored like
+    ///   an attribute rewrite. This bounds the rounds when the stores rewrite values, for example inversely.
+    /// - held exactly as before the round: the store refused the overwrite and kept its old cookie. Refused,
+    ///   and the old cookie becomes the snapshot, so the source's new value is not rolled back.
     /// - held with another value: changed by the target while the round ran. The snapshot keeps the written
-    ///   cookie, so the next round sees the change and copies it (unless the native side changed too).
+    ///   cookie, so the next round sees the change and copies it (unless the native side changed too), and
+    ///   the pair of values is remembered in case it recurs.
     @discardableResult
     package mutating func recordObserved(
         native: [HybridWebCookie],
@@ -174,17 +201,13 @@ package struct HybridWebCookieSyncPlanner {
         let nativeSide = filtered(native, now: now)
         let webSide = filtered(web, now: now)
         var newlyRejected = Self.settle(
-            written: pendingToWeb, deleted: pendingDeleteFromWeb, observed: webSide,
-            snapshot: &webSnapshot, rejected: &rejectedByWeb
+            pendingWeb, observed: webSide, snapshot: &webSnapshot, memory: &webMemory, otherSide: nativeMemory
         )
         newlyRejected += Self.settle(
-            written: pendingToNative, deleted: pendingDeleteFromNative, observed: nativeSide,
-            snapshot: &nativeSnapshot, rejected: &rejectedByNative
+            pendingNative, observed: nativeSide, snapshot: &nativeSnapshot, memory: &nativeMemory, otherSide: webMemory
         )
-        pendingToWeb = []
-        pendingToNative = []
-        pendingDeleteFromWeb = []
-        pendingDeleteFromNative = []
+        pendingWeb = PendingChanges()
+        pendingNative = PendingChanges()
         return newlyRejected.sorted(by: Self.inKeyOrder)
     }
 
@@ -212,25 +235,41 @@ package struct HybridWebCookieSyncPlanner {
     /// Applies ``recordObserved(native:web:now:)`` to one target side: updates its snapshot for the keys
     /// written to or deleted from it, and returns the written cookies it refused for the first time.
     private static func settle(
-        written: [HybridWebCookie],
-        deleted: [HybridWebCookieKey],
+        _ pending: PendingChanges,
         observed: Side,
         snapshot: inout Store?,
-        rejected: inout Set<HybridWebCookie>
+        memory: inout StoreMemory,
+        otherSide: StoreMemory
     ) -> [HybridWebCookie] {
         var newlyRejected: [HybridWebCookie] = []
-        for cookie in written {
-            let held = observed.entries[cookie.key]
-            if held == nil, !observed.httpOnlyKeys.contains(cookie.key), rejected.insert(cookie.normalized()).inserted {
-                newlyRejected.append(cookie)
-            }
-            if let held, held.original.value != cookie.value {
-                // Changed by the target during the round: keep the written cookie as expected state.
+        for cookie in pending.writes {
+            let key = cookie.key
+            guard let held = observed.entries[key] else {
+                if !observed.httpOnlyKeys.contains(key), memory.rejected.insert(cookie.normalized()).inserted {
+                    newlyRejected.append(cookie)
+                }
+                snapshot?[key] = nil
                 continue
             }
-            snapshot?[cookie.key] = held?.normalized
+            let heldValue = held.original.value
+            let rewrite = ValueRewrite(key: key, written: cookie.value, held: heldValue)
+            if heldValue == cookie.value
+                || memory.valueRewrites.contains(rewrite)
+                || otherSide.valueRewrites.contains(ValueRewrite(key: key, written: heldValue, held: cookie.value)) {
+                // Rewritten by the store, in its attributes or in a way seen before: take it as stored.
+                snapshot?[key] = held.normalized
+            } else if held.normalized == pending.before[key] {
+                // The store refused the overwrite and kept the cookie it held before the round.
+                if memory.rejected.insert(cookie.normalized()).inserted {
+                    newlyRejected.append(cookie)
+                }
+                snapshot?[key] = held.normalized
+            } else {
+                // Changed by the target during the round: keep the written cookie as expected state.
+                memory.valueRewrites.insert(rewrite)
+            }
         }
-        for key in deleted {
+        for key in pending.deletes {
             snapshot?[key] = observed.entries[key]?.normalized
         }
         return newlyRejected
@@ -296,10 +335,18 @@ package struct HybridWebCookieSyncPlanner {
         )
         nativeSnapshot = Self.applying(sorted.toNative, deleting: sorted.deleteFromNative, to: native.mapValues(\.normalized))
         webSnapshot = Self.applying(sorted.toWeb, deleting: sorted.deleteFromWeb, to: web.mapValues(\.normalized))
-        pendingToWeb = sorted.toWeb
-        pendingToNative = sorted.toNative
-        pendingDeleteFromWeb = sorted.deleteFromWeb
-        pendingDeleteFromNative = sorted.deleteFromNative
+        let webKeys = Set(sorted.toWeb.map(\.key))
+        let nativeKeys = Set(sorted.toNative.map(\.key))
+        pendingWeb = PendingChanges(
+            writes: sorted.toWeb,
+            deletes: sorted.deleteFromWeb,
+            before: web.filter { webKeys.contains($0.key) }.mapValues(\.normalized)
+        )
+        pendingNative = PendingChanges(
+            writes: sorted.toNative,
+            deletes: sorted.deleteFromNative,
+            before: native.filter { nativeKeys.contains($0.key) }.mapValues(\.normalized)
+        )
         return sorted
     }
 
