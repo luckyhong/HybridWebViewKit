@@ -46,6 +46,11 @@ extension HybridWebSession {
         switch verdict.decision {
         case .allow:
             if request.targetsNewWindow {
+                // WebKit asks about a `target="_blank"` link before it asks for the window. Allowing it
+                // lets WebKit call `createWebViewWith`, which opens the popup.
+                if configuration.navigation.newWindowBehavior == .popup, popupPresenter != nil {
+                    return .allow
+                }
                 openNewWindow(urlRequest)
                 return .cancel
             }

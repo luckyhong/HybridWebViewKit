@@ -8,6 +8,7 @@ final class HybridWebPopupTests: RuntimeTestCase {
     <title>opener</title>
     <button id="open" onclick="window.open('/child')">open</button>
     <button id="blank" onclick="var w = window.open(); w.location = '/child'">blank</button>
+    <a id="link" href="/child" target="_blank">link</a>
     <script>window.addEventListener('message', function (event) { document.title = event.data; });</script>
     """
 
@@ -143,6 +144,33 @@ final class HybridWebPopupTests: RuntimeTestCase {
         XCTAssertEqual(popup.state.url?.path, "/child")
         XCTAssertEqual(opener.state.url?.path, "/opener")
         XCTAssertEqual(server.receivedRequests.filter { $0.path == "/child" }.count, 1)
+    }
+
+    func testTargetBlankLinkOpensPopup() async throws {
+        let sink = RecordingObservabilitySink()
+        let presenter = TestPopupPresenter()
+        let opener = try await loadOpener(popupConfiguration { $0.observability = sink }, presenter: presenter)
+
+        // WebKit decides a link's new-window action on the opener before it asks for the window.
+        let popup = try await openPopup(from: opener, presenter: presenter, button: "link")
+
+        XCTAssertTrue(popup.isPopup)
+        XCTAssertEqual(popup.state.url?.path, "/child")
+        XCTAssertEqual(opener.state.url?.path, "/opener", "the opener keeps its page")
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/child" }.count, 1)
+        XCTAssertTrue(sink.events.contains(.popup(.opened)))
+        XCTAssertFalse(sink.events.contains(.popup(.fellBackToCurrentView)))
+    }
+
+    func testTargetBlankLinkWithoutPresenterFallsBack() async throws {
+        let sink = RecordingObservabilitySink()
+        let opener = try await loadOpener(popupConfiguration { $0.observability = sink }, presenter: nil)
+
+        try await click("link", in: opener)
+
+        try await opener.waitForState { $0.phase == .finished && $0.url?.path == "/child" }
+        XCTAssertTrue(opener.popups.isEmpty)
+        XCTAssertTrue(sink.events.contains(.popup(.fellBackToCurrentView)))
     }
 
     func testPopupSharesOpenersPinnedDataStore() async throws {

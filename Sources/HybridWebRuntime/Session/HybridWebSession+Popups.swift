@@ -56,7 +56,9 @@ extension HybridWebSession {
 
     /// Answers WebKit's request for a new window: the popup's web view, or `nil` when no window opens here.
     ///
-    /// WebKit runs no navigation policy check for the request first, so the opener's rule chain runs here.
+    /// WebKit runs no navigation policy check for `window.open` first, so the opener's rule chain runs here.
+    /// A `target="_blank"` link was already allowed by the chain; it runs again, with the same result for
+    /// synchronous rules.
     /// Only `.popup` with a presenter needs a decision before returning; every other case keeps the
     /// asynchronous evaluation used for the other new-window behaviors.
     func webViewForNewWindow(

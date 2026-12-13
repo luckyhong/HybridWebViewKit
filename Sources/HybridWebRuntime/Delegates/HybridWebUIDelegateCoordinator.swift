@@ -25,7 +25,8 @@ final class HybridWebUIDelegateCoordinator: NSObject, WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        // `window.open` and `target="_blank"` arrive here without a prior navigation policy check.
+        // `window.open` arrives here without a prior navigation policy check. A `target="_blank"` link
+        // arrives only after the opener's chain allowed it, and only for popups; see `apply`.
         session?.webViewForNewWindow(navigationAction, configuration: configuration)
     }
 
