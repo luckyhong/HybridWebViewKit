@@ -7,18 +7,22 @@ All notable changes to this package are documented here. The project follows
 
 ### Added
 - `HybridWebSession.authenticationHandler` (`HybridWebAuthenticationChallengeHandling`) answers the
-  authentication challenges of the web view and its downloads. Without a handler, challenges get the
-  system's default handling, as before. The session retains its handler. Closing the session cancels
-  challenges still waiting for the handler at once and ignores the handler's late answers.
+  authentication challenges of the web view and its downloads. Without a handler, challenges are now
+  answered explicitly with `performDefaultHandling`. Before, the session did not implement the challenge
+  delegate methods; the SDK headers describe that case as rejecting the protection space, while WebKit's
+  observable behavior was default handling, which the explicit answer keeps. The session retains its handler.
+  Closing the session cancels challenges still waiting for the handler at once and ignores the handler's
+  late answers.
 - `HybridWebAuthenticationResponse`, `HybridWebAuthenticationHandlerChain` (first non-`nil` answer wins) and
   `HybridWebHTTPCredentialHandler` (fixed Basic, Digest and NTLM credentials per host; answers only the
   first attempt and, unless `allowsInsecureTransport` is set, never when the protection space would send
   the password in clear text, such as Basic over plain `http`; Digest and NTLM may be answered over `http`).
 - Public key pinning: `HybridWebNavigationConfiguration.publicKeyPins` (`HybridWebPublicKeyPin`, SHA-256 of
-  the SubjectPublicKeyInfo, any certificate in the chain may match and unreadable ones are skipped; hosts compare case-insensitively and
-  without a trailing dot). A failed check cancels the connection,
-  cannot be overruled by the handler and is recorded as
-  `HybridWebEvent.publicKeyPinMismatch(host:reason:)` with a `HybridWebPinFailureReason`. Pins are empty by default.
+  the SubjectPublicKeyInfo). Any certificate in the chain may match, and certificates that cannot be read
+  are skipped; hosts compare case-insensitively and without a trailing dot. A failed check cancels the
+  connection, cannot be overruled by the handler and is recorded as
+  `HybridWebEvent.publicKeyPinMismatch(host:reason:)` with a `HybridWebPinFailureReason`. Pins are empty
+  by default.
 - `HybridWebConfigurationError.invalidPublicKeyPin(_:)` (a pin host that is not a bare ASCII host name,
   for example with a scheme, path, port, whitespace, `*` or non-ASCII characters; write internationalized
   names in punycode; or a missing or malformed hash), `.publicKeyPinsRequireIsolatedDataStore` (pins
