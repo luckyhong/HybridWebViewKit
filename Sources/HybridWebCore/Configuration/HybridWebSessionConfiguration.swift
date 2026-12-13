@@ -96,6 +96,23 @@ public struct HybridWebSessionConfiguration: Sendable {
         Self(mode: .hybrid(bridge), content: .url(url), title: title)
     }
 
+    // MARK: - Popups
+
+    /// The configuration for a child session that shows a window the page opened with `request`.
+    ///
+    /// The child browses without a bridge and without the opener's header and cookie providers, and opens
+    /// further windows in itself. Everything else, including public key pins and the data store, is the
+    /// opener's, so the popup shares the opener's cookies.
+    package func popupConfiguration(for request: URLRequest) -> HybridWebSessionConfiguration {
+        var child = self
+        child.mode = .browser
+        child.content = .request(request)
+        child.requestHeaders = []
+        child.cookies = []
+        child.navigation.newWindowBehavior = .loadInCurrentView
+        return child
+    }
+
     // MARK: - Validation
 
     /// Returns `self` when the configuration can work, or throws the first problem found.

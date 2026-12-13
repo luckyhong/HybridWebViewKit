@@ -95,6 +95,9 @@ public enum HybridWebNewWindowBehavior: Sendable, Equatable {
     case openExternally
     /// Ignore the request.
     case ignore
+    /// Open the request in a child session that the host presents, for example a sign-in window.
+    /// Without a presenter the request loads in the current view, as with `.loadInCurrentView`.
+    case popup
 }
 
 /// Handling of a hybrid session's main frame leaving its trusted origins.

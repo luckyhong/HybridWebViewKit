@@ -81,7 +81,8 @@ extension HybridWebSession {
 
     private func openNewWindow(_ request: URLRequest) {
         switch configuration.navigation.newWindowBehavior {
-        case .loadInCurrentView:
+        case .loadInCurrentView, .popup:
+            // Popups open as child sessions when a presenter is set; until then the request loads here.
             loadAfterCurrentDecision(request)
         case .openExternally:
             if let url = request.url {

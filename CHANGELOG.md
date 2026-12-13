@@ -57,7 +57,8 @@ All notable changes to this package are documented here. The project follows
   ran unchecked. `close()` also sets `authenticationHandler` to `nil`.
 - Source-breaking for exhaustive `switch` statements: new cases `HybridWebEvent.publicKeyPinMismatch(host:reason:)`,
   `HybridWebEvent.cookieSyncRejected(name:domain:)`, `HybridWebConfigurationError.invalidPublicKeyPin(_:)`,
-  `.publicKeyPinsRequireIsolatedDataStore` and `.conflictingPublicKeyPins`.
+  `.publicKeyPinsRequireIsolatedDataStore` and `.conflictingPublicKeyPins`, `HybridWebNewWindowBehavior.popup`
+  and `HybridWebEvent.popup(_:)` (`HybridWebPopupEvent`).
 
 ### Fixed
 - A download without `Content-Length` that grew past `HybridWebDownloadPolicy.maxBytes` while still
