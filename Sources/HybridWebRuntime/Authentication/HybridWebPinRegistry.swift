@@ -18,11 +18,12 @@ package enum HybridWebPinRegistry {
     /// Records that a session on `store` uses `pins`. The first registration of a store fixes its pins.
     ///
     /// - Throws: ``HybridWebConfigurationError/conflictingPublicKeyPins`` when the store was registered
-    ///   earlier in the process with different pins. Host names are compared case-insensitively.
+    ///   earlier in the process with different pins. Host names are compared case-insensitively and
+    ///   without a trailing dot.
     package static func register(store: UUID, pins: Set<HybridWebPublicKeyPin>) throws(HybridWebConfigurationError) {
         let pins = Set(pins.map { pin in
             var pin = pin
-            pin.host = pin.host.lowercased()
+            pin.host = HybridWebPublicKeyPin.normalizedHost(pin.host)
             return pin
         })
         guard let registered = pinsByStore[store] else {

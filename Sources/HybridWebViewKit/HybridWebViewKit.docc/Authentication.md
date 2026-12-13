@@ -76,6 +76,11 @@ configuration.navigation.publicKeyPins = [
 ]
 ```
 
+The host is a bare ASCII host name or IPv4 address, compared case-insensitively and without a trailing
+dot: no scheme, path, port, whitespace or `*` wildcard (set `includesSubdomains` instead). Write an
+internationalized domain name in its punycode form, such as `xn--bcher-kva.example`. Other hosts fail
+validation with ``HybridWebConfigurationError/invalidPublicKeyPin(_:)``.
+
 Configure at least two hashes per host: the key in use and a backup key that is not yet deployed. With a
 single hash, replacing the server's key locks out every installed version of the app.
 

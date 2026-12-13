@@ -116,14 +116,16 @@ public struct HybridWebSessionConfiguration: Sendable {
         return try withValidatedPins()
     }
 
-    /// Merges pins that share a host and subdomain flag, validates every hash and requires an isolated data store.
+    /// Validates every host, merges pins that share a host and subdomain flag, validates every hash and
+    /// requires an isolated data store.
     private func withValidatedPins() throws(HybridWebConfigurationError) -> Self {
         guard !navigation.publicKeyPins.isEmpty else { return self }
         var merged: [HybridWebPublicKeyPin] = []
         for pin in navigation.publicKeyPins {
-            let host = pin.host.lowercased()
+            guard HybridWebPublicKeyPin.isValidHost(pin.host) else { throw .invalidPublicKeyPin(pin.host) }
+            let host = HybridWebPublicKeyPin.normalizedHost(pin.host)
             if let index = merged.firstIndex(where: {
-                $0.host.lowercased() == host && $0.includesSubdomains == pin.includesSubdomains
+                HybridWebPublicKeyPin.normalizedHost($0.host) == host && $0.includesSubdomains == pin.includesSubdomains
             }) {
                 merged[index].sha256Base64.formUnion(pin.sha256Base64)
             } else {

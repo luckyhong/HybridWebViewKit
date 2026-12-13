@@ -10,7 +10,11 @@ import Foundation
 /// Configure at least two hashes per host (the current key and a backup key) so a key rotation does
 /// not lock users out.
 public struct HybridWebPublicKeyPin: Sendable, Hashable {
-    /// The pinned host, compared case-insensitively.
+    /// The pinned host name, compared case-insensitively and without a trailing dot.
+    ///
+    /// A bare ASCII host name or IPv4 address: no scheme, path, port, whitespace or wildcard. Write an
+    /// internationalized domain name in its punycode form (`xn--…`). Use ``includesSubdomains`` instead of
+    /// a `*` wildcard. Validation fails with ``HybridWebConfigurationError/invalidPublicKeyPin(_:)`` otherwise.
     public var host: String
     /// Whether subdomains of ``host`` are pinned as well.
     public var includesSubdomains: Bool
@@ -23,14 +27,30 @@ public struct HybridWebPublicKeyPin: Sendable, Hashable {
         self.sha256Base64 = sha256Base64
     }
 
-    /// Whether this pin applies to `host`. Both sides are compared lower-cased.
+    /// Whether this pin applies to `host`. Both sides are compared lower-cased, without one trailing dot.
     ///
     /// The argument is a bare host name without a port, such as `URLProtectionSpace.host`.
     public func matches(host candidate: String) -> Bool {
-        let candidate = candidate.lowercased()
-        let pinned = host.lowercased()
+        let candidate = Self.normalizedHost(candidate)
+        let pinned = Self.normalizedHost(host)
         if candidate == pinned { return true }
         return includesSubdomains && candidate.hasSuffix("." + pinned)
+    }
+
+    /// `host` lower-cased and without one trailing dot, the form in which pins compare host names.
+    package static func normalizedHost(_ host: String) -> String {
+        let host = host.lowercased()
+        return host.hasSuffix(".") ? String(host.dropLast()) : host
+    }
+
+    /// Whether `host` is a bare ASCII host name; see ``host``.
+    package static func isValidHost(_ host: String) -> Bool {
+        let normalized = normalizedHost(host)
+        guard !normalized.isEmpty else { return false }
+        // Printable ASCII only, which also excludes whitespace and control characters.
+        return normalized.unicodeScalars.allSatisfy { scalar in
+            (0x21...0x7E).contains(scalar.value) && scalar != "/" && scalar != ":" && scalar != "*"
+        }
     }
 }
 
