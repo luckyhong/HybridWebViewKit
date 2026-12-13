@@ -94,9 +94,10 @@ extension HybridWebAuthenticationDispatcher {
     /// Evaluates a server trust with the system and then looks for a pinned key in its certificate chain.
     ///
     /// Everything happens on a private background queue, because evaluation may block on revocation
-    /// checks: `makeTrust` is called there, so the non-`Sendable` `SecTrust` never leaves that queue and
-    /// only the result comes back. Any certificate in the evaluated chain may match (leaf, intermediate
-    /// or anchor). A missing trust or any unreadable certificate fails closed.
+    /// checks: `makeTrust` is called there, so the non-`Sendable` `SecTrust` is evaluated only on that
+    /// queue and only the result comes back. Any certificate in the evaluated chain may match (leaf,
+    /// intermediate or anchor); certificates that cannot be read are skipped (see
+    /// ``match(certificateHashes:against:)``). A missing trust fails closed.
     nonisolated package static func evaluateServerTrust(
         of makeTrust: @escaping @Sendable () -> SecTrust?,
         against pinnedHashes: Set<Data>
@@ -108,13 +109,20 @@ extension HybridWebAuthenticationDispatcher {
                     continuation.resume(returning: .failed(.unreadableCertificate))
                     return
                 }
-                // Must be called on `queue`; the callback runs there exactly once when this succeeds.
+                // Must be called on `queue`. SecTrust.h guarantees that the callback runs exactly once when the
+                // call returns errSecSuccess and never otherwise; it may run inline, before the call returns.
+                // Both paths run on `queue`, and `resumed` keeps the continuation from being resumed twice
+                // should that contract ever be broken.
+                var resumed = false
                 let status = SecTrustEvaluateAsyncWithError(trust, queue) { trust, isTrusted, _ in
+                    guard !resumed else { return }
+                    resumed = true
                     continuation.resume(
                         returning: isTrusted ? matchChain(of: trust, against: pinnedHashes) : .failed(.untrusted)
                     )
                 }
-                if status != errSecSuccess {
+                if status != errSecSuccess, !resumed {
+                    resumed = true
                     continuation.resume(returning: .failed(.untrusted))
                 }
             }
@@ -122,16 +130,24 @@ extension HybridWebAuthenticationDispatcher {
     }
 
     nonisolated private static func matchChain(of trust: SecTrust, against pinnedHashes: Set<Data>) -> HybridWebPinEvaluation {
-        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], !chain.isEmpty else {
-            return .failed(.unreadableCertificate)
-        }
-        var matched = false
-        for certificate in chain {
-            guard let hash = HybridWebPublicKeyHasher.spkiSHA256(of: certificate) else {
-                return .failed(.unreadableCertificate)
+        let chain = (SecTrustCopyCertificateChain(trust) as? [SecCertificate]) ?? []
+        return match(certificateHashes: chain.map(HybridWebPublicKeyHasher.spkiSHA256(of:)), against: pinnedHashes)
+    }
+
+    /// Matches the SPKI hashes of a chain's certificates, `nil` for a certificate that could not be read.
+    ///
+    /// Unreadable certificates are skipped: the chain passes when any other certificate matches. Without
+    /// a match, the failure is ``HybridWebPinFailureReason/unreadableCertificate`` when a certificate was
+    /// unreadable or the chain is empty, and ``HybridWebPinFailureReason/noMatchingKey`` otherwise.
+    nonisolated static func match(certificateHashes: [Data?], against pinnedHashes: Set<Data>) -> HybridWebPinEvaluation {
+        var sawUnreadable = certificateHashes.isEmpty
+        for hash in certificateHashes {
+            guard let hash else {
+                sawUnreadable = true
+                continue
             }
-            matched = matched || pinnedHashes.contains(hash)
+            if pinnedHashes.contains(hash) { return .passed }
         }
-        return matched ? .passed : .failed(.noMatchingKey)
+        return .failed(sawUnreadable ? .unreadableCertificate : .noMatchingKey)
     }
 }

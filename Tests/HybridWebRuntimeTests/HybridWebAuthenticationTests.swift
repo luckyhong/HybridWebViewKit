@@ -324,6 +324,17 @@ final class HybridWebAuthenticationTests: RuntimeTestCase {
         XCTAssertEqual(evaluation, .failed(.untrusted))
     }
 
+    func testChainMatchSkipsUnreadableCertificates() {
+        let other = Data(repeating: 0xCD, count: 32)
+        let pinned: Set<Data> = [Self.pinnedHash]
+        typealias Dispatcher = HybridWebAuthenticationDispatcher
+        XCTAssertEqual(Dispatcher.match(certificateHashes: [nil, Self.pinnedHash], against: pinned), .passed)
+        XCTAssertEqual(Dispatcher.match(certificateHashes: [Self.pinnedHash, nil], against: pinned), .passed)
+        XCTAssertEqual(Dispatcher.match(certificateHashes: [other, nil, other], against: pinned), .failed(.unreadableCertificate))
+        XCTAssertEqual(Dispatcher.match(certificateHashes: [other, other], against: pinned), .failed(.noMatchingKey))
+        XCTAssertEqual(Dispatcher.match(certificateHashes: [], against: pinned), .failed(.unreadableCertificate))
+    }
+
     func testTrustEvaluationWithoutTrustIsUnreadable() async {
         let evaluation = await HybridWebAuthenticationDispatcher.evaluateServerTrust(of: { nil }, against: [Self.pinnedHash])
 

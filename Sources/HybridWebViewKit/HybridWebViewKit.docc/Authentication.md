@@ -62,7 +62,8 @@ certificates or credentials that you fetch on demand.
 
 A ``HybridWebPublicKeyPin`` lists the SHA-256 hashes of acceptable SubjectPublicKeyInfo structures for a
 host, encoded as Base64. Any certificate in the evaluated chain may match: the leaf, an intermediate or
-the anchor.
+the anchor. A certificate whose key cannot be read is skipped; when nothing matches and such a
+certificate was present, the mismatch is reported as ``HybridWebPinFailureReason/unreadableCertificate``.
 
 ```swift
 var configuration = HybridWebSessionConfiguration.browser(URL(string: "https://api.example.com/app")!)

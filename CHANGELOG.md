@@ -15,7 +15,7 @@ All notable changes to this package are documented here. The project follows
   first attempt and, unless `allowsInsecureTransport` is set, never when the protection space would send
   the password in clear text, such as Basic over plain `http`; Digest and NTLM may be answered over `http`).
 - Public key pinning: `HybridWebNavigationConfiguration.publicKeyPins` (`HybridWebPublicKeyPin`, SHA-256 of
-  the SubjectPublicKeyInfo, any certificate in the chain may match; hosts compare case-insensitively and
+  the SubjectPublicKeyInfo, any certificate in the chain may match and unreadable ones are skipped; hosts compare case-insensitively and
   without a trailing dot). A failed check cancels the connection,
   cannot be overruled by the handler and is recorded as
   `HybridWebEvent.publicKeyPinMismatch(host:reason:)` with a `HybridWebPinFailureReason`. Pins are empty by default.

@@ -60,7 +60,8 @@ public enum HybridWebPinFailureReason: Sendable, Equatable {
     case untrusted
     /// The chain is trusted, but none of its keys matches a pinned hash.
     case noMatchingKey
-    /// A certificate or its public key could not be read.
+    /// No certificate matched, and the chain was missing or contained a certificate that could not be read.
+    /// Unreadable certificates do not fail a chain in which another certificate matches.
     case unreadableCertificate
 }
 
