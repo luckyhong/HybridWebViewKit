@@ -42,6 +42,36 @@ public protocol HybridWebDownloadHandling: AnyObject {
     func downloadDidFail(_ error: HybridWebError, session: HybridWebSession)
 }
 
+/// Shows windows that pages open while `HybridWebNavigationConfiguration/newWindowBehavior` is
+/// `HybridWebNewWindowBehavior/popup`, for example a sign-in window that reports back to its opener
+/// through `window.opener.postMessage`.
+///
+/// Each popup is a child ``HybridWebSession`` in browser mode: it has no bridge, shares the opener's data
+/// store and cookies, and runs the opener's navigation rules. Set the presenter on the opener through
+/// ``HybridWebSession/popupPresenter``. Without one, the requested page loads in the opener's web view.
+///
+/// The session ends a popup exactly one way: it calls ``dismiss(popup:)`` once and then closes the popup.
+/// It does so when the page calls `window.close()`, when the opener closes, and when the popup's first
+/// navigation is refused. When the user closes a popup through the host's own interface, call
+/// ``HybridWebSession/close()`` on the popup instead; the session then does not call ``dismiss(popup:)``.
+@MainActor
+public protocol HybridWebPopupPresenting: AnyObject {
+    /// Shows `popup`, which `opener`'s page just opened. Embed ``HybridWebSession/webView`` and keep the
+    /// popup for as long as it is shown; the opener also retains it until it closes.
+    ///
+    /// Do not call ``HybridWebSession/load()`` on the popup: WebKit already loads the requested page into
+    /// it.
+    ///
+    /// A presenter that cannot show the popup can call ``HybridWebSession/close()`` on it before returning.
+    /// The page's `window.open` then returns `null`, and no `HybridWebPopupEvent/opened` event is recorded.
+    func present(popup: HybridWebSession, openedBy opener: HybridWebSession)
+    /// Removes `popup` from the screen. The session closes the popup right after this call returns, so
+    /// calling ``HybridWebSession/close()`` here is allowed but not needed.
+    ///
+    /// Called at most once per popup, also when its opener was released or closed earlier.
+    func dismiss(popup: HybridWebSession)
+}
+
 /// Opens URLs with `UIApplication`.
 @MainActor
 public final class HybridWebSystemURLOpener: HybridWebExternalURLOpening {

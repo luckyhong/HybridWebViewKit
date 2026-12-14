@@ -1,4 +1,4 @@
-import HybridWebCore
+@testable import HybridWebCore
 import XCTest
 
 final class HybridWebSessionConfigurationTests: XCTestCase {
@@ -133,6 +133,54 @@ final class HybridWebSessionConfigurationTests: XCTestCase {
         let subdomains = HybridWebMediaCaptureDecision.grant(origins: [.domainAndSubdomains(host: "app.test", scheme: "https")])
         XCTAssertEqual(subdomains.permission(for: HybridWebOrigin(scheme: "https", host: "meet.app.test")), .grant)
         XCTAssertEqual(subdomains.permission(for: HybridWebOrigin(scheme: "http", host: "meet.app.test")), .deny)
+    }
+
+    // MARK: - Popups
+
+    private struct FixedHeaders: HybridWebRequestHeaderProviding {
+        func headerFields(for url: URL, isInitialLoad: Bool) async -> [String: String] { ["X-Test": "1"] }
+    }
+
+    private struct FixedCookies: HybridWebCookieProviding {
+        func cookies(for url: URL) async -> [HybridWebCookie] { [] }
+    }
+
+    private final class DiscardingSink: HybridWebObservabilitySink {
+        func record(_ record: HybridWebEventRecord) {}
+    }
+
+    func testPopupConfigurationDerivation() throws {
+        let pin = HybridWebPublicKeyPin(host: "app.example.com", sha256Base64: [validHash])
+        let store = HybridWebDataStorePolicy.identified(UUID())
+        let rule = HybridWebBridgeAccessRule(origin: .exact("https://app.example.com")!)
+        var parent = HybridWebSessionConfiguration.hybrid(url, bridge: bridge([rule]))
+        parent.requestHeaders = [FixedHeaders()]
+        parent.cookies = [FixedCookies()]
+        parent.navigation.publicKeyPins = [pin]
+        parent.navigation.newWindowBehavior = .popup
+        parent.dataStore = store
+        parent.downloads = HybridWebDownloadPolicy(isEnabled: true)
+        parent.title = .fixed("Account")
+        let sink = DiscardingSink()
+        parent.observability = sink
+
+        let popupURL = URL(string: "https://login.example.com/start")!
+        let request = URLRequest(url: popupURL)
+        let child = parent.popupConfiguration(for: request)
+
+        XCTAssertEqual(child.mode.kind, .browser)
+        XCTAssertEqual(child.content, .request(request))
+        XCTAssertTrue(child.requestHeaders.isEmpty)
+        XCTAssertTrue(child.cookies.isEmpty)
+        XCTAssertEqual(child.navigation.publicKeyPins, [pin])
+        XCTAssertEqual(child.navigation.newWindowBehavior, .loadInCurrentView)
+        XCTAssertEqual(child.dataStore, store)
+        XCTAssertEqual(child.downloads, parent.downloads)
+        XCTAssertEqual(child.title, .page(placeholder: nil), "a popup shows its own page's title")
+        XCTAssertTrue((child.observability as? DiscardingSink) === sink, "the popup reports to the opener's sink")
+        XCTAssertEqual(parent.navigation.newWindowBehavior, .popup, "the opener is unchanged")
+        XCTAssertEqual(parent.title, .fixed("Account"), "the opener is unchanged")
+        XCTAssertNoThrow(try child.validated())
     }
 
     // MARK: - Public key pins

@@ -137,6 +137,33 @@ final class HybridWebNavigationPolicyChainTests: XCTestCase {
         XCTAssertEqual(subframe.decision, .allow)
     }
 
+    func testPopupOfHybridOpenerIsHeldToOpenersTrustedOrigins() async {
+        var configuration = HybridWebNavigationConfiguration()
+        configuration.untrustedNavigationInHybridMode = .cancel
+        let popup = HybridWebNavigationPolicyChain(mode: .browser, configuration: configuration, openerBridge: trusted)
+        let untrusted = await popup.evaluate(request("https://elsewhere.test/"))
+        let trustedNavigation = await popup.evaluate(request("https://app.trusted.test/next"))
+        let blank = await popup.evaluate(request("about:blank"))
+        let subframe = await popup.evaluate(request("https://ads.example/", mainFrame: false))
+        XCTAssertEqual(untrusted, HybridWebNavigationVerdict(.cancel, rule: .untrustedOrigin))
+        XCTAssertEqual(trustedNavigation.decision, .allow)
+        XCTAssertEqual(blank.decision, .allow)
+        XCTAssertEqual(subframe.decision, .allow)
+        XCTAssertEqual(popup.mode.kind, .browser, "the popup itself has no bridge")
+
+        // The default keeps browsing anywhere, and a browser opener's popup is not affected.
+        let lenient = HybridWebNavigationPolicyChain(
+            mode: .browser,
+            configuration: HybridWebNavigationConfiguration(),
+            openerBridge: trusted
+        )
+        let lenientVerdict = await lenient.evaluate(request("https://elsewhere.test/"))
+        XCTAssertEqual(lenientVerdict.decision, .allow)
+        let browserOpener = HybridWebNavigationPolicyChain(mode: .browser, configuration: configuration)
+        let browserVerdict = await browserOpener.evaluate(request("https://elsewhere.test/"))
+        XCTAssertEqual(browserVerdict.decision, .allow)
+    }
+
     // MARK: - Host policies
 
     func testHostPoliciesRunInOrderAndFirstOpinionWins() async {

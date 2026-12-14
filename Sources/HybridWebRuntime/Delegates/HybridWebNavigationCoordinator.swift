@@ -25,10 +25,11 @@ final class HybridWebNavigationCoordinator: NSObject, WKNavigationDelegate {
         preferences.allowsContentJavaScript = session.allowsContentJavaScript(for: request)
 
         let chain = session.policyChain
-        let targetsMainFrame = navigationAction.targetsMainFrame
+        // A new-window action allowed for a popup creates no document in this web view.
+        let targetsOwnMainFrame = navigationAction.targetFrame?.isMainFrame == true
         // Prepares the SDK for the document an allowed main-frame navigation is about to create.
         let decide: @MainActor (WKNavigationActionPolicy) -> Void = { [weak session] policy in
-            if policy == .allow, targetsMainFrame {
+            if policy == .allow, targetsOwnMainFrame {
                 session?.prepareBridge(forMainFrameURL: urlRequest.url)
             }
             decisionHandler(policy, preferences)

@@ -12,6 +12,18 @@ enum HybridWebWebViewFactory {
         for configuration: HybridWebSessionConfiguration,
         schemeHandlers: [String: any WKURLSchemeHandler]
     ) -> WKWebView {
+        makeWebView(
+            configuration: makeConfiguration(for: configuration, schemeHandlers: schemeHandlers),
+            for: configuration
+        )
+    }
+
+    /// The WebKit configuration of a new session's web view: data store, user agent application name,
+    /// media, interaction and scheme handlers.
+    static func makeConfiguration(
+        for configuration: HybridWebSessionConfiguration,
+        schemeHandlers: [String: any WKURLSchemeHandler]
+    ) -> WKWebViewConfiguration {
         let webConfiguration = WKWebViewConfiguration()
         webConfiguration.websiteDataStore = dataStore(for: configuration.dataStore)
         if case .appendingApplicationName(let name) = configuration.userAgent {
@@ -27,7 +39,18 @@ enum HybridWebWebViewFactory {
         for (scheme, handler) in schemeHandlers {
             webConfiguration.setURLSchemeHandler(handler, forURLScheme: scheme)
         }
+        return webConfiguration
+    }
 
+    /// Creates the web view from `webConfiguration` and applies the settings that belong to the web view
+    /// itself: custom user agent, appearance, inspectability and find interaction.
+    ///
+    /// Popups pass the configuration WebKit hands to `createWebViewWith`, which already carries the
+    /// opener's configuration settings.
+    static func makeWebView(
+        configuration webConfiguration: WKWebViewConfiguration,
+        for configuration: HybridWebSessionConfiguration
+    ) -> WKWebView {
         let webView = WKWebView(frame: .zero, configuration: webConfiguration)
         if case .custom(let userAgent) = configuration.userAgent {
             webView.customUserAgent = userAgent

@@ -22,6 +22,13 @@ public final class VisibleWebViewHost {
         window.addSubview(webView)
     }
 
+    /// Removes `webView` from the window, if it is there.
+    public func hide(_ webView: WKWebView) {
+        if webView.superview === window {
+            webView.removeFromSuperview()
+        }
+    }
+
     /// Removes every web view from the window.
     public func removeAll() {
         window.subviews.forEach { $0.removeFromSuperview() }

@@ -9,6 +9,7 @@ final class DemoListViewController: UITableViewController {
         case hybrid
         case navigationPolicy
         case basicAuthentication
+        case popups
 
         var title: String {
             switch self {
@@ -17,6 +18,7 @@ final class DemoListViewController: UITableViewController {
             case .hybrid: "Hybrid page"
             case .navigationPolicy: "Navigation policy"
             case .basicAuthentication: "Basic authentication"
+            case .popups: "Popup windows"
             }
         }
 
@@ -27,6 +29,7 @@ final class DemoListViewController: UITableViewController {
             case .hybrid: "Virtual host page calling standard and custom bridge plugins"
             case .navigationPolicy: "Host rules that allow, cancel, route or open links externally"
             case .basicAuthentication: "An authentication handler answering HTTP Basic for your own test page"
+            case .popups: "window.open as a sheet that reports back with postMessage and closes itself"
             }
         }
     }
@@ -96,6 +99,8 @@ final class DemoListViewController: UITableViewController {
             try NavigationPolicyDemoViewController.make()
         case .basicAuthentication:
             BasicAuthDemoViewController(eventLog: eventLog)
+        case .popups:
+            try PopupDemo.makeViewController(eventLog: eventLog)
         }
     }
 

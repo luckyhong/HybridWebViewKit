@@ -8,17 +8,32 @@ import XCTest
 final class HybridWebViewControllerTests: XCTestCase {
     private var window: UIWindow!
     private var server: LocalHTTPServer!
+    private var webViewHost: VisibleWebViewHost!
 
     override func setUp() async throws {
         try await super.setUp()
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 667))
+        webViewHost = VisibleWebViewHost()
+        // Without a host app, animated view controller transitions never finish.
+        UIView.setAnimationsEnabled(false)
         server = LocalHTTPServer()
         server.route("/a", response: .html(#"<title>Page A</title><a id="b" href="/b">b</a>"#))
         server.route("/b", response: .html("<title>Page B</title>"))
+        server.route("/opener", response: .html(#"""
+        <title>opener</title>
+        <button id="open" onclick="window.open('/child')">open</button>
+        """#))
+        server.route("/child", response: .html(#"""
+        <title>child</title>
+        <button id="close" onclick="window.close()">close</button>
+        """#))
         try await server.start()
     }
 
     override func tearDown() async throws {
+        webViewHost.removeAll()
+        webViewHost = nil
+        UIView.setAnimationsEnabled(true)
         window.isHidden = true
         window = nil
         server.stop()
@@ -147,6 +162,255 @@ final class HybridWebViewControllerTests: XCTestCase {
         XCTAssertFalse(controller.failureView.isHidden)
         XCTAssertTrue(controller.failureView.isRetryVisible)
         XCTAssertEqual(controller.failureView.displayedTitle, HybridWebUIStrings.string("error.hostUnreachable"))
+    }
+
+    // MARK: - Popups
+
+    private func popupOpenerConfiguration() -> HybridWebSessionConfiguration {
+        var configuration = HybridWebSessionConfiguration.browser(server.url("/opener"))
+        configuration.navigation.insecureHTTP = .allowedHosts(["127.0.0.1"])
+        configuration.navigation.newWindowBehavior = .popup
+        configuration.downloads.isEnabled = true
+        return configuration
+    }
+
+    private func click(_ id: String, in session: HybridWebSession) async throws {
+        _ = try await session.evaluateJavaScriptForTesting("document.getElementById('\(id)').click(); true")
+    }
+
+    /// Polls `condition` until it holds, failing after `timeout` seconds times the timeout scale.
+    private func waitUntil(
+        _ description: String,
+        timeout: TimeInterval = 10,
+        _ condition: () -> Bool
+    ) async throws {
+        let deadline = Date().addingTimeInterval(timeout * TestTimeouts.scale)
+        while !condition() {
+            guard Date() < deadline else {
+                XCTFail("Timed out waiting until \(description)")
+                throw CancellationError()
+            }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
+    /// Loads an opener in a pushed controller, lets its page open a popup and waits for the popup's page.
+    ///
+    /// Without a host app, UIKit starts modal presentations but never finishes them, so the sheet's view
+    /// never reaches the window. The test puts it there, keeping the popup's web view visible as on a
+    /// device. Dismissal and swipe-down are therefore checked in the Example app, not here.
+    private func openPopupFromController() async throws -> PopupFixture {
+        let controller = try HybridWebViewController(configuration: popupOpenerConfiguration())
+        let navigation = pushed(controller)
+        let opener = controller.session
+        try await opener.waitForState { $0.phase == .finished && $0.url?.path == "/opener" }
+        try await click("open", in: opener)
+        try await waitUntil("the popup is presented") { controller.presentedViewController != nil }
+        let container = try XCTUnwrap(controller.presentedViewController as? UINavigationController)
+        container.view.frame = window.bounds
+        window.addSubview(container.view)
+        let popup = try XCTUnwrap(opener.popups.first)
+        try await popup.waitForState { $0.phase == .finished && $0.url?.path == "/child" }
+        return PopupFixture(navigation: navigation, controller: controller, container: container, popup: popup)
+    }
+
+    private struct PopupFixture {
+        let navigation: UINavigationController
+        let controller: HybridWebViewController
+        let container: UINavigationController
+        let popup: HybridWebSession
+    }
+
+    /// Opens a popup with a test presenter instead of a controller, so tests can build the popup's
+    /// controller themselves.
+    private func openPopupWithTestPresenter() async throws -> (opener: HybridWebSession, popup: HybridWebSession) {
+        let presenter = TestPopupPresenter()
+        let opener = try HybridWebSession(configuration: popupOpenerConfiguration())
+        webViewHost.show(opener.webView)
+        opener.popupPresenter = presenter
+        opener.load()
+        try await opener.waitForState { $0.phase == .finished && $0.url?.path == "/opener" }
+        try await click("open", in: opener)
+        let popup = try await presenter.didPresent.value()
+        try await popup.waitForState { $0.phase == .finished && $0.url?.path == "/child" }
+        withExtendedLifetime(presenter) {}
+        return (opener, popup)
+    }
+
+    func testControllerBecomesPopupPresenter() throws {
+        let controller = try HybridWebViewController(configuration: popupOpenerConfiguration())
+        controller.loadViewIfNeeded()
+        XCTAssertTrue(controller.session.popupPresenter === controller)
+    }
+
+    func testControllerKeepsHostsPopupPresenter() throws {
+        let presenter = TestPopupPresenter()
+        let controller = try HybridWebViewController(configuration: popupOpenerConfiguration())
+        controller.session.popupPresenter = presenter
+        controller.loadViewIfNeeded()
+        XCTAssertTrue(controller.session.popupPresenter === presenter)
+    }
+
+    func testPopupControllerNeverLoads() async throws {
+        let (opener, popup) = try await openPopupWithTestPresenter()
+        // A popup can only become idle after its page was unloaded; a controller must not reload it then.
+        popup.unloadContent()
+        XCTAssertEqual(popup.state.phase, .idle)
+        let childRequests = server.receivedRequests.filter { $0.path == "/child" }.count
+        XCTAssertEqual(childRequests, 1)
+
+        let controller = HybridWebViewController(session: popup)
+        _ = pushed(controller)
+
+        XCTAssertEqual(popup.state.phase, .idle, "a popup's controller never loads its content source")
+        XCTAssertNil(popup.popupPresenter, "a popup's controller does not present further popups")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(server.receivedRequests.filter { $0.path == "/child" }.count, childRequests)
+        opener.close()
+    }
+
+    // This test cannot fail on the controller's `!session.isPopup` guard alone: a popup session never emits
+    // `closeRequested` (`window.close()` ends it through its presenter instead), and tests cannot send the
+    // activity from outside the runtime. It checks the outcome a host sees: the popup closes and its
+    // controller stays in its container.
+    func testPopupControllerIgnoresCloseRequested() async throws {
+        let (opener, popup) = try await openPopupWithTestPresenter()
+        let controller = HybridWebViewController(session: popup)
+        let navigation = pushed(controller)
+
+        try await click("close", in: popup)
+        try await waitUntil("the popup closes") { popup.state.phase == .closed }
+
+        // The popup's presenter removes it; the popup's own controller does not leave its container.
+        XCTAssertTrue(navigation.topViewController === controller)
+        XCTAssertTrue(opener.popups.isEmpty)
+        opener.close()
+    }
+
+    func testPresentWrapsInNavigationController() async throws {
+        let fixture = try await openPopupFromController()
+
+        XCTAssertEqual(fixture.container.modalPresentationStyle, .pageSheet)
+        XCTAssertEqual(fixture.container.viewControllers.count, 1)
+        let popupController = try XCTUnwrap(fixture.container.viewControllers.first as? HybridWebViewController)
+        XCTAssertTrue(popupController.session === fixture.popup)
+        XCTAssertTrue(fixture.popup.opener === fixture.controller.session)
+        XCTAssertEqual(popupController.navigationItem.leftBarButtonItems?.count, 1)
+        // On iOS 27 the page title can arrive after the load finished; until then the host is shown.
+        try await fixture.popup.waitForState { $0.pageTitle == "child" }
+        XCTAssertEqual(popupController.navigationItem.title, "child", "a popup shows its page's title")
+        XCTAssertNil(fixture.popup.popupPresenter, "a popup opens further windows in itself")
+        // The opener's built-in download handler previews from the covered opener; the popup gets its own.
+        XCTAssertNotNil(fixture.popup.downloadHandler)
+        XCTAssertFalse(fixture.popup.downloadHandler === fixture.controller.session.downloadHandler)
+    }
+
+    func testCloseButtonClosesPopup() async throws {
+        let fixture = try await openPopupFromController()
+        let popupController = try XCTUnwrap(fixture.container.viewControllers.first as? HybridWebViewController)
+        let closeItem = try XCTUnwrap(popupController.navigationItem.leftBarButtonItems?.first)
+
+        let target = try XCTUnwrap(closeItem.target as? NSObject)
+        target.perform(try XCTUnwrap(closeItem.action), with: closeItem)
+
+        XCTAssertEqual(fixture.popup.state.phase, .closed)
+        XCTAssertTrue(fixture.controller.session.popups.isEmpty)
+        XCTAssertEqual(fixture.controller.session.state.phase, .finished, "the opener stays open")
+        XCTAssertTrue(fixture.navigation.topViewController === fixture.controller)
+    }
+
+    func testWindowCloseClosesPopupAndKeepsOpener() async throws {
+        let fixture = try await openPopupFromController()
+
+        try await click("close", in: fixture.popup)
+        try await waitUntil("the popup closes") { fixture.popup.state.phase == .closed }
+
+        XCTAssertTrue(fixture.controller.session.popups.isEmpty)
+        XCTAssertEqual(fixture.controller.session.state.phase, .finished, "the opener stays open")
+        // Dismissing the popup must not take the opener's controller off its navigation stack.
+        XCTAssertTrue(fixture.navigation.topViewController === fixture.controller)
+    }
+
+    func testClosingOpenerClosesPopup() async throws {
+        let fixture = try await openPopupFromController()
+
+        fixture.controller.session.close()
+
+        XCTAssertEqual(fixture.popup.state.phase, .closed)
+        XCTAssertTrue(fixture.controller.session.popups.isEmpty)
+    }
+
+    func testPopupClosingDuringPresentationIsDismissedWhenPresentationFinishes() async throws {
+        // Without a host app the sheet's presentation never finishes, the state of a popup that closes
+        // itself right after it opens. UIKit would ignore a dismissal now, so it must wait.
+        let fixture = try await openPopupFromController()
+        XCTAssertTrue(fixture.container.isBeingPresented)
+        let record = try XCTUnwrap(fixture.controller.presentedPopups.first)
+        XCTAssertFalse(record.isPresented)
+
+        try await click("close", in: fixture.popup)
+        try await waitUntil("the popup closes") { fixture.popup.state.phase == .closed }
+
+        XCTAssertTrue(record.dismissesWhenPresented, "the dismissal waits for the presentation")
+        XCTAssertTrue(fixture.controller.presentedPopups.first === record, "the record is kept until then")
+        XCTAssertFalse(fixture.container.isBeingDismissed)
+
+        // What UIKit's presentation completion does.
+        fixture.controller.popupPresentationDidFinish(record)
+
+        XCTAssertTrue(record.isPresented)
+        XCTAssertTrue(fixture.controller.presentedPopups.isEmpty)
+    }
+
+    func testPopupClosingAfterPresentationIsDismissedAtOnce() async throws {
+        let fixture = try await openPopupFromController()
+        let record = try XCTUnwrap(fixture.controller.presentedPopups.first)
+        fixture.controller.popupPresentationDidFinish(record)
+
+        try await click("close", in: fixture.popup)
+        try await waitUntil("the popup closes") { fixture.popup.state.phase == .closed }
+
+        XCTAssertFalse(record.dismissesWhenPresented)
+        XCTAssertTrue(fixture.controller.presentedPopups.isEmpty)
+    }
+
+    func testPopupIsClosedWhenPresentationIsRefused() async throws {
+        let sink = RecordingObservabilitySink()
+        var configuration = popupOpenerConfiguration()
+        configuration.observability = sink
+        let controller = try HybridWebViewController(configuration: configuration)
+        controller.loadViewIfNeeded()
+        let opener = controller.session
+        XCTAssertTrue(opener.popupPresenter === controller)
+        // The controller's view is in no window, so UIKit refuses to present from it. Only the web view is
+        // shown, so that its page loads as on a device.
+        webViewHost.show(opener.webView)
+        XCTAssertNil(controller.view.window)
+        try await opener.waitForState { $0.phase == .finished && $0.url?.path == "/opener" }
+
+        try await click("open", in: opener)
+        try await waitUntil("the popup is closed") { sink.events.contains(.sessionClosed) }
+
+        XCTAssertNil(controller.presentedViewController)
+        XCTAssertTrue(controller.presentedPopups.isEmpty, "the record of the refused presentation is dropped")
+        XCTAssertTrue(opener.popups.isEmpty, "the popup is closed instead of living on unseen")
+        XCTAssertFalse(sink.events.contains(.popup(.opened)), "a popup that was never shown is not reported as opened")
+        XCTAssertEqual(opener.state.phase, .finished, "the opener stays open")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertFalse(server.receivedRequests.contains { $0.path == "/child" }, "the popup's page never loads")
+        opener.close()
+    }
+
+    func testDismissIgnoresPopupsItDidNotPresent() async throws {
+        let fixture = try await openPopupFromController()
+        let (otherOpener, otherPopup) = try await openPopupWithTestPresenter()
+
+        fixture.controller.dismiss(popup: otherPopup)
+
+        XCTAssertTrue(fixture.controller.presentedViewController === fixture.container)
+        XCTAssertFalse(fixture.container.isBeingDismissed)
+        XCTAssertEqual(fixture.popup.state.phase, .finished)
+        otherOpener.close()
     }
 }
 

@@ -31,8 +31,20 @@ public enum HybridWebEvent: Sendable, Equatable {
     /// (it kept the cookie it held before). That value is not written to that side again. The cookie's
     /// value is never included.
     case cookieSyncRejected(name: String, domain: String)
+    /// A popup requested by the page changed state.
+    case popup(HybridWebPopupEvent)
     /// The session released its web view.
     case sessionClosed
+}
+
+/// What happened to a window the page asked to open, for diagnostics.
+public enum HybridWebPopupEvent: Sendable, Equatable {
+    /// A child session was created and handed to the host to present.
+    case opened
+    /// No child session could be shown, so the request loaded in the opener's web view instead.
+    case fellBackToCurrentView
+    /// The popup closed before it finished its first navigation.
+    case closedBeforeFirstNavigation
 }
 
 /// Stages of a download, for diagnostics.

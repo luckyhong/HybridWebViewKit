@@ -34,6 +34,9 @@ public final class HybridWebNavigationItemCoordinator {
     private var showsCloseButton = false
     private weak var disabledPopGesture: UIGestureRecognizer?
     private let itemProvider: ItemProvider?
+    /// Whether the coordinator owns the left bar button items. A popup's controller places its own close
+    /// button instead.
+    private let managesBarButtonItems: Bool
 
     private lazy var backItem: UIBarButtonItem = {
         if let itemProvider {
@@ -67,10 +70,24 @@ public final class HybridWebNavigationItemCoordinator {
     ///   - viewController: The page whose navigation item and back gesture the coordinator manages; held weakly.
     ///   - session: The session whose history decides whether back goes to the previous web page; held weakly.
     ///   - itemProvider: Builds the back and close buttons; `nil` uses SF Symbols.
-    public init(viewController: UIViewController, session: HybridWebSession, itemProvider: ItemProvider? = nil) {
+    public convenience init(
+        viewController: UIViewController,
+        session: HybridWebSession,
+        itemProvider: ItemProvider? = nil
+    ) {
+        self.init(viewController: viewController, session: session, itemProvider: itemProvider, managesBarButtonItems: true)
+    }
+
+    init(
+        viewController: UIViewController,
+        session: HybridWebSession,
+        itemProvider: ItemProvider?,
+        managesBarButtonItems: Bool
+    ) {
         self.viewController = viewController
         self.session = session
         self.itemProvider = itemProvider
+        self.managesBarButtonItems = managesBarButtonItems
         subscription = session.statePublisher.sink { [weak self] state in
             MainActor.assumeIsolated { self?.update(with: state) }
         }
@@ -134,7 +151,7 @@ public final class HybridWebNavigationItemCoordinator {
     }
 
     private func refreshItems() {
-        guard let item = viewController?.navigationItem else { return }
+        guard managesBarButtonItems, let item = viewController?.navigationItem else { return }
         let hasBackTarget = currentBackAction != .none
         var items: [UIBarButtonItem] = []
         if hasBackTarget {

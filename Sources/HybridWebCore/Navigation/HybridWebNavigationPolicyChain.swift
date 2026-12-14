@@ -6,7 +6,8 @@ import Foundation
 /// 1. Structure: a request without a URL is cancelled.
 /// 2. Scheme safety: `javascript:`, unexpected `about:`, top-level `data:` and stray `file:` are cancelled.
 /// 3. Insecure HTTP according to ``HybridWebNavigationConfiguration/insecureHTTP``.
-/// 4. Mode: local document link handling, or a hybrid main frame leaving its trusted origins.
+/// 4. Mode: local document link handling, or a hybrid main frame leaving its trusted origins. A popup
+///    opened from a hybrid session is held to its opener's trusted origins the same way.
 /// 5. Host synchronous policies, in order.
 /// 6. Host asynchronous policy, bounded by ``HybridWebNavigationConfiguration/asyncDecisionTimeout``.
 /// 7. Download requests flagged by WebKit.
@@ -21,15 +22,30 @@ package struct HybridWebNavigationPolicyChain: Sendable {
     /// Custom schemes served by the session itself (virtual hosts, file tokens). They are navigable
     /// like `https` and never handed to the system.
     package let internalSchemes: Set<String>
+    /// For a popup opened from a hybrid session: the opener's bridge. The popup itself browses without a
+    /// bridge, but ``HybridWebNavigationConfiguration/untrustedNavigationInHybridMode`` still holds its
+    /// main frame to the opener's trusted origins.
+    package let openerBridge: HybridWebBridgeConfiguration?
 
     package init(
         mode: HybridWebMode,
         configuration: HybridWebNavigationConfiguration,
-        internalSchemes: Set<String> = []
+        internalSchemes: Set<String> = [],
+        openerBridge: HybridWebBridgeConfiguration? = nil
     ) {
         self.mode = mode
         self.configuration = configuration
         self.internalSchemes = Set(internalSchemes.map { $0.lowercased() })
+        self.openerBridge = openerBridge
+    }
+
+    /// The bridge whose trusted origins a main frame must stay within: the session's own in hybrid mode,
+    /// otherwise a hybrid opener's.
+    package var trustedOriginsBridge: HybridWebBridgeConfiguration? {
+        if case .hybrid(let bridge) = mode {
+            return bridge
+        }
+        return openerBridge
     }
 
     /// Runs the whole chain, awaiting the asynchronous host policy when one is configured and needed.
@@ -134,7 +150,7 @@ package struct HybridWebNavigationPolicyChain: Sendable {
         guard let url = request.url, request.isMainFrame, !request.isInitialLoad else { return nil }
         switch mode {
         case .browser:
-            return nil
+            return openerBridge.flatMap { untrustedOriginVerdict(for: url, trusting: $0) }
         case .localDocument(let options):
             guard request.kind == .linkActivated, let scheme = request.scheme, Self.webSchemes.contains(scheme) else {
                 return nil
@@ -145,13 +161,20 @@ package struct HybridWebNavigationPolicyChain: Sendable {
             case .cancel: return HybridWebNavigationVerdict(.cancel, rule: .localDocumentLink)
             }
         case .hybrid(let bridge):
-            // Opaque targets (`about:blank`) and trusted origins keep the session where it is.
-            guard let origin = HybridWebOrigin(url: url), !bridge.trusts(origin, isMainFrame: true) else { return nil }
-            switch configuration.untrustedNavigationInHybridMode {
-            case .allowWithoutBridge: return nil
-            case .cancel: return HybridWebNavigationVerdict(.cancel, rule: .untrustedOrigin)
-            case .openExternally: return HybridWebNavigationVerdict(.openExternally(url), rule: .untrustedOrigin)
-            }
+            return untrustedOriginVerdict(for: url, trusting: bridge)
+        }
+    }
+
+    private func untrustedOriginVerdict(
+        for url: URL,
+        trusting bridge: HybridWebBridgeConfiguration
+    ) -> HybridWebNavigationVerdict? {
+        // Opaque targets (`about:blank`) and trusted origins keep the session where it is.
+        guard let origin = HybridWebOrigin(url: url), !bridge.trusts(origin, isMainFrame: true) else { return nil }
+        switch configuration.untrustedNavigationInHybridMode {
+        case .allowWithoutBridge: return nil
+        case .cancel: return HybridWebNavigationVerdict(.cancel, rule: .untrustedOrigin)
+        case .openExternally: return HybridWebNavigationVerdict(.openExternally(url), rule: .untrustedOrigin)
         }
     }
 
