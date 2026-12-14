@@ -50,6 +50,8 @@ splits those concerns and makes trust explicit:
   synchronized both ways with the app's `HTTPCookieStorage`.
 - **Popup windows.** `window.open` and `target="_blank"` can open child sessions shown as sheets, for
   sign-in windows that report back to their opener; popups never get a bridge and follow the opener's rules.
+- **External sign-in.** Hand identity-provider pages that refuse embedded web views, such as Google's,
+  to the system's `ASWebAuthenticationSession` with `HybridWebExternalAuthenticator` (`HybridWebCapabilities`).
 - **A robust bridge.** Versioned wire protocol, handshake, size and depth limits, rate limiting,
   timeouts, and cancellation of every pending call when the page changes. Every call is answered
   exactly once; internal errors never leak details to the page.

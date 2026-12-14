@@ -33,6 +33,8 @@ public enum HybridWebEvent: Sendable, Equatable {
     case cookieSyncRejected(name: String, domain: String)
     /// A popup requested by the page changed state.
     case popup(HybridWebPopupEvent)
+    /// A sign-in handed to the system's authentication session changed state.
+    case externalAuthentication(HybridWebExternalAuthenticationEvent)
     /// The session released its web view.
     case sessionClosed
 }
@@ -45,6 +47,32 @@ public enum HybridWebPopupEvent: Sendable, Equatable {
     case fellBackToCurrentView
     /// The popup closed before it finished its first navigation.
     case closedBeforeFirstNavigation
+}
+
+/// What happened to a sign-in handed to the system's authentication session, for diagnostics.
+///
+/// Recorded by `HybridWebExternalAuthenticator` (in `HybridWebCapabilities`) on the session that owns the
+/// sign-in: the session whose navigation was handed off, or its opener when that session is a popup.
+/// Nothing is recorded when the sign-in ends because that session closed.
+public enum HybridWebExternalAuthenticationEvent: Sendable, Equatable {
+    /// The system authentication session started.
+    case started
+    /// Another sign-in was already running, so this one was not started.
+    case busy
+    /// The identity provider redirected to the callback, and the sign-in ended with its URL. Recorded
+    /// before the result is handled, whether or not the host handles results itself; the URL is not part
+    /// of the event.
+    case callbackReceived
+    /// The default handling did not load the callback URL: it matched a hand-off rule, which would start
+    /// another sign-in, or it was not an `http` or `https` URL of a browser-mode session, nor a trusted
+    /// origin of a hybrid-mode session (for example a custom-scheme callback). Not recorded when the host
+    /// handles results itself.
+    case callbackDropped
+    /// The person dismissed the system authentication session.
+    case cancelled
+    /// The system authentication session failed or could not start, for example without a window to
+    /// present it from.
+    case failed
 }
 
 /// Stages of a download, for diagnostics.

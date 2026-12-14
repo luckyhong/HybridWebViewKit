@@ -486,7 +486,7 @@ public final class HybridWebSession {
         return bridge.trusts(origin, isMainFrame: true)
     }
 
-    func record(_ event: HybridWebEvent) {
+    package func record(_ event: HybridWebEvent) {
         configuration.observability?.record(
             HybridWebEventRecord(sessionID: id, mode: configuration.mode.kind, event: event)
         )

@@ -27,6 +27,8 @@ JavaScript 桥与原生通信的可信 Hybrid 页面。
 - **Cookie。** 读取、写入和删除会话数据存储中的 Cookie，并可把指定域名的 Cookie 与 App 的 `HTTPCookieStorage` 双向同步。
 - **弹出窗口。** `window.open` 和 `target="_blank"` 可打开以 sheet 形式展示的子会话，适合把结果回传给打开方的登录窗口；
   弹出窗口始终没有桥，并遵循打开方的导航规则。
+- **外部登录。** 用 `HybridWebExternalAuthenticator`（`HybridWebCapabilities`）把不允许在嵌入式 WebView 中登录的身份提供方
+  页面（例如 Google）转交给系统的 `ASWebAuthenticationSession`。
 - **健壮的桥。** 带版本的线协议、握手、消息大小与嵌套深度限制、限流、超时；页面切换时取消所有未完成调用。
   每个调用恰好应答一次，内部错误不向页面泄露细节。
 - **只提供机制，不含业务。** 导航策略链、Header / Cookie Provider、弹窗、下载、路由钩子，登录、路由、支付等
