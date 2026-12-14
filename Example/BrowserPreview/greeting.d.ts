@@ -1,4 +1,4 @@
-// Types for the demo app's GreetingPlugin (Example/HybridWebDemo/Demos/Bridge/BridgeBasicsDemo.swift), added to the
+// Types for the demo app's GreetingPlugin (Example/HybridWebDemo/Demos/Bridge/GreetingPlugin.swift), added to the
 // SDK's typings by declaration merging. A page project keeps a file like this next to its scripts; it is not part of
 // the demo app's resources. JavaScript/type-tests compiles it, so it stays valid.
 declare global {
