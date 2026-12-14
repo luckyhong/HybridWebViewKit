@@ -10,6 +10,7 @@ final class DemoListViewController: UITableViewController {
         case navigationPolicy
         case basicAuthentication
         case popups
+        case externalSignIn
 
         var title: String {
             switch self {
@@ -19,6 +20,7 @@ final class DemoListViewController: UITableViewController {
             case .navigationPolicy: "Navigation policy"
             case .basicAuthentication: "Basic authentication"
             case .popups: "Popup windows"
+            case .externalSignIn: "External sign-in"
             }
         }
 
@@ -30,6 +32,7 @@ final class DemoListViewController: UITableViewController {
             case .navigationPolicy: "Host rules that allow, cancel, route or open links externally"
             case .basicAuthentication: "An authentication handler answering HTTP Basic for your own test page"
             case .popups: "window.open as a sheet that reports back with postMessage and closes itself"
+            case .externalSignIn: "Identity provider pages handed to the system sign-in sheet"
             }
         }
     }
@@ -101,6 +104,8 @@ final class DemoListViewController: UITableViewController {
             BasicAuthDemoViewController(eventLog: eventLog)
         case .popups:
             try PopupDemo.makeViewController(eventLog: eventLog)
+        case .externalSignIn:
+            try ExternalSignInDemoViewController.make()
         }
     }
 

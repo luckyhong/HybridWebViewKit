@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>External sign-in</title>
+<style>
+  :root { color-scheme: light; }
+  body { font: -apple-system-body; margin: 16px; line-height: 1.4; }
+  h1 { font: -apple-system-title2; margin: 0 0 8px; }
+  button { font: -apple-system-body; padding: 8px 12px; }
+  p { margin: 16px 0; }
+  small { color: #6c6c70; display: block; margin-top: 4px; }
+  code { word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>Sign in with a provider</h1>
+<p>Identity providers such as Google refuse to sign people in inside an embedded web view.
+<code>HybridWebExternalAuthenticator</code> hands navigations to the provider to the system's sign-in sheet
+instead, and the provider's redirect to the callback ends the sheet.</p>
+
+<p><strong>Placeholder provider.</strong> The address below is on <code>example.com</code> and has no sign-in
+page, so the sheet only shows the domain's placeholder page. Close the sheet to see the cancelled result. Replace the address here,
+and the rule and callback scheme in <code>ExternalSignInDemoViewController.swift</code>, with your
+provider's values. Its <code>redirect_uri</code> must be the rule's callback.</p>
+
+<p><a id="link" href="">Sign in (main frame)</a>
+<small>A link in this page: the navigation is routed instead of loaded.</small></p>
+
+<p><button id="window">Sign in in a new window</button>
+<small>Opens a blank window and then sends it to the provider. The window closes and the sign-in belongs to
+this page.</small></p>
+
+<script>
+  // Replace with your provider's authorization address; the redirect_uri must match the rule's callback.
+  var providerURL = 'https://example.com/oauth/authorize'
+    + '?client_id=REPLACE_WITH_YOUR_CLIENT_ID'
+    + '&response_type=code'
+    + '&redirect_uri=' + encodeURIComponent('hybridwebdemo-signin://callback')
+    + '&state=demo';
+
+  document.getElementById('link').href = providerURL;
+
+  document.getElementById('window').addEventListener('click', function () {
+    var opened = window.open();
+    if (opened) {
+      opened.location = providerURL;
+    }
+  });
+</script>
+</body>
+</html>
