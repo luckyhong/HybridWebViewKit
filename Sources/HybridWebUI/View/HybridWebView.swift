@@ -125,6 +125,12 @@ public final class HybridWebView: UIView {
         applyHostAppearance()
     }
 
+    /// Takes the session's web view back when another view moved it away.
+    package func reclaimWebView() {
+        guard let session, session.webView.superview !== self else { return }
+        attach(session)
+    }
+
     private func detach(_ session: HybridWebSession?) {
         stateSubscription = nil
         contentSizeObservation = nil

@@ -1,5 +1,6 @@
 import Foundation
 import HybridWebRuntime
+import HybridWebUI
 import UIKit
 
 /// The built-in plugins of this module for one session, created together.
@@ -62,7 +63,9 @@ public final class HybridWebStandardPlugins {
 
     /// Connects the plugins to `viewController` with the system implementations: UIKit toasts, loading
     /// and alerts, the share sheet and the photo picker. A controller that adopts
-    /// ``HybridWebNavigationBarHosting`` also hosts page buttons and back interception.
+    /// ``HybridWebNavigationBarHosting`` also hosts page buttons and back interception, unless it is a
+    /// `HybridWebViewController` with `managesNavigationItem` set to `false`: then `navigation.host` stays
+    /// as it is, because the host owns the navigation bar.
     ///
     /// Replace any service afterwards by assigning the plugin's property, for example
     /// `plugins.interface.presenter = myPresenter` (keep your own implementation alive yourself).
@@ -74,6 +77,9 @@ public final class HybridWebStandardPlugins {
         interface.presenter = presenter
         share.sharer = sharer
         media.picker = picker
+        if let controller = viewController as? HybridWebViewController, !controller.managesNavigationItem {
+            return
+        }
         if let host = viewController as? any HybridWebNavigationBarHosting {
             navigation.host = host
         }

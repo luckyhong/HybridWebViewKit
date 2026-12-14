@@ -14,6 +14,8 @@ extension HybridWebViewController: HybridWebNavigationBarHosting {
     }
 
     public func setBackInterception(_ handler: (@MainActor () -> Void)?) {
+        // A host that owns the navigation bar has no coordinator to intercept the back button.
+        guard managesNavigationItem else { return }
         navigationItemCoordinator.backInterceptionHandler = handler
     }
 }

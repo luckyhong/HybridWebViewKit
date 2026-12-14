@@ -19,6 +19,12 @@ public final class HybridWebFilePreviewDownloadHandler: NSObject, HybridWebDownl
 
     /// Directory receiving the files of this handler.
     public let directory: URL
+    /// The controller that created this handler as its built-in one; `nil` once it is gone.
+    package weak var owningController: HybridWebViewController? {
+        didSet { isCreatedByController = true }
+    }
+    /// Whether a ``HybridWebViewController`` created this handler, as opposed to a host.
+    package private(set) var isCreatedByController = false
     private var previewItems: [URL] = []
 
     public init(presentingViewController: UIViewController?) {

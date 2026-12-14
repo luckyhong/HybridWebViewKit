@@ -44,6 +44,20 @@ public final class HybridWebViewController: UIViewController {
     public var showsFailureView = true
     /// Whether the session is closed when the controller leaves the screen for good.
     public var closesSessionOnRemoval = true
+    /// Whether the controller manages its `navigationItem`: the title, the back and close buttons and the
+    /// swipe-back gesture. Set to `false` when a host such as SwiftUI owns the navigation bar; the
+    /// controller then neither writes the navigation item nor creates the coordinator on its own, and
+    /// ``HybridWebNavigationBarHosting/setBackInterception(_:)`` does nothing. A popup's controller then
+    /// has no close button either, so the host provides its own close control. Set before the view
+    /// loads.
+    public var managesNavigationItem = true
+    /// Called instead of leaving the container when the page asks to close, for example with
+    /// `window.close()`. Without a handler the controller pops or dismisses itself. A popup's controller
+    /// never calls it.
+    public var closeRequestHandler: (@MainActor () -> Void)?
+    /// Whether SwiftUI shows this controller: every time it appears, it takes back the web view and the
+    /// presenters from the controller that showed the session before it.
+    package var isHostedBySwiftUI = false
 
     private var toolbar: HybridWebBrowserToolbar?
     private var downloadHandler: HybridWebFilePreviewDownloadHandler?
@@ -78,20 +92,22 @@ public final class HybridWebViewController: UIViewController {
 
         session.dialogPresenter = dialogPresenter
         if session.configuration.downloads.isEnabled, session.downloadHandler == nil {
-            let handler = HybridWebFilePreviewDownloadHandler(presentingViewController: self)
-            downloadHandler = handler
-            session.downloadHandler = handler
+            installBuiltInDownloadHandler()
         }
         if session.isPopup {
-            navigationItem.leftBarButtonItems = [
-                UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closePopupTapped)),
-            ]
+            if managesNavigationItem {
+                navigationItem.leftBarButtonItems = [
+                    UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closePopupTapped)),
+                ]
+            }
         } else if session.popupPresenter == nil {
             session.popupPresenter = self
         }
         progressBar.session = session
         failureView.onRetry = { [weak self] in self?.session.reload() }
-        _ = navigationItemCoordinator
+        if managesNavigationItem {
+            _ = navigationItemCoordinator
+        }
         session.statePublisher
             .sink { [weak self] state in
                 MainActor.assumeIsolated { self?.render(state) }
@@ -103,7 +119,11 @@ public final class HybridWebViewController: UIViewController {
             .sink { [weak self] activity in
                 MainActor.assumeIsolated {
                     guard let self, activity == .closeRequested, !self.session.isPopup else { return }
-                    self.navigationItemCoordinator.performClose()
+                    if let handler = self.closeRequestHandler {
+                        handler()
+                    } else {
+                        self.leaveContainer()
+                    }
                 }
             }
             .store(in: &subscriptions)
@@ -113,13 +133,60 @@ public final class HybridWebViewController: UIViewController {
         }
     }
 
+    override public func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard isHostedBySwiftUI else { return }
+        // SwiftUI may show a new controller for the same session before this one disappears, or show this
+        // one again after another took the web view: the visible controller serves the session.
+        webContentView.reclaimWebView()
+        // Dialogs apply to popups too. A presenter the host set is left alone.
+        let currentDialogPresenter = session.dialogPresenter
+        if currentDialogPresenter == nil
+            || (currentDialogPresenter !== dialogPresenter
+                && (currentDialogPresenter as? HybridWebSystemDialogPresenter)?.presentingViewController
+                    is HybridWebViewController) {
+            session.dialogPresenter = dialogPresenter
+        }
+        guard !session.isPopup else { return }
+        let current = session.popupPresenter as? HybridWebViewController
+        if session.popupPresenter == nil || (current != nil && current !== self && current?.session === session) {
+            session.popupPresenter = self
+        }
+        if session.configuration.downloads.isEnabled, canTakeOverDownloadHandler {
+            installBuiltInDownloadHandler()
+        }
+    }
+
     override public func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        navigationItemCoordinator.restoreInteractivePopGesture()
+        if managesNavigationItem {
+            navigationItemCoordinator.restoreInteractivePopGesture()
+        }
         if closesSessionOnRemoval, isBeingRemoved {
             session.close()
             downloadHandler?.removeDownloadedFiles()
         }
+    }
+
+    private func installBuiltInDownloadHandler() {
+        let handler: HybridWebFilePreviewDownloadHandler
+        if let existing = downloadHandler {
+            handler = existing
+        } else {
+            handler = HybridWebFilePreviewDownloadHandler(presentingViewController: self)
+            handler.owningController = self
+            downloadHandler = handler
+        }
+        session.downloadHandler = handler
+    }
+
+    /// Whether the session has no download handler, or only one another controller created itself.
+    private var canTakeOverDownloadHandler: Bool {
+        guard let current = session.downloadHandler else { return true }
+        guard let builtIn = current as? HybridWebFilePreviewDownloadHandler, builtIn.isCreatedByController else {
+            return false
+        }
+        return builtIn.owningController !== self
     }
 
     /// Whether the controller is leaving its container for good, as opposed to being covered.
@@ -180,11 +247,31 @@ public final class HybridWebViewController: UIViewController {
     /// Closes the popup, then leaves its container, as a user who closes the window expects.
     @objc private func closePopupTapped() {
         session.close()
-        navigationItemCoordinator.performClose()
+        leaveContainer()
+    }
+
+    /// Leaves the container like the close button. Without `managesNavigationItem` the navigation item
+    /// coordinator is never created, so the decision is made here the way it makes it.
+    private func leaveContainer() {
+        if managesNavigationItem {
+            navigationItemCoordinator.performClose()
+            return
+        }
+        let stack = navigationController?.viewControllers ?? []
+        let canPop = stack.count > 1 && stack.first !== self
+        let container: UIViewController = navigationController ?? self
+        switch HybridWebBackAction.resolveClose(canPop: canPop, isPresented: container.presentingViewController != nil) {
+        case .popViewController:
+            navigationController?.popViewController(animated: true)
+        case .dismiss:
+            container.dismiss(animated: true)
+        default:
+            break
+        }
     }
 
     private func render(_ state: HybridWebState) {
-        if session.isPopup {
+        if session.isPopup, managesNavigationItem {
             // A popup shows another site's page: its title, or the host while it has none.
             let pageTitle = state.pageTitle.flatMap { $0.isEmpty ? nil : $0 }
             navigationItem.title = pageTitle ?? state.url?.host

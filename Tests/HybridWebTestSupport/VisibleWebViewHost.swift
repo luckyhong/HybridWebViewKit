@@ -29,8 +29,16 @@ public final class VisibleWebViewHost {
         }
     }
 
-    /// Removes every web view from the window.
+    /// Makes `viewController` the window's root view controller, for example a `UIHostingController`
+    /// whose views show web views. The window retains it until ``removeAll()``.
+    public func show(_ viewController: UIViewController) {
+        window.rootViewController = viewController
+        viewController.view.layoutIfNeeded()
+    }
+
+    /// Removes the root view controller, if any, and every web view from the window.
     public func removeAll() {
+        window.rootViewController = nil
         window.subviews.forEach { $0.removeFromSuperview() }
     }
 }

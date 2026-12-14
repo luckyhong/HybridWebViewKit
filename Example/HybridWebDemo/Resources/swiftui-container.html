@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwiftUI container</title>
+<style>
+  :root { color-scheme: light; }
+  body { font: -apple-system-body; margin: 16px; line-height: 1.4; }
+  h1 { font: -apple-system-title2; margin: 0 0 4px; }
+  section { margin: 18px 0; }
+  h2 { font: -apple-system-headline; margin: 0 0 8px; }
+  button, a.button { font: -apple-system-body; display: inline-block; margin: 4px 6px 4px 0; padding: 8px 12px;
+           border-radius: 8px; border: 1px solid #c7c7cc; background: #f2f2f7; color: #007aff; text-decoration: none; }
+  pre { background: #f2f2f7; padding: 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-word;
+        font: 13px ui-monospace, monospace; max-height: 200px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1 id="heading">SwiftUI container</h1>
+<p id="status">Waiting for the bridge…</p>
+
+<section id="history">
+  <h2>History</h2>
+  <a class="button" id="next" href="second.html">Open the second page</a>
+  <p>Once the page has history, the container shows its own back button.</p>
+</section>
+
+<section>
+  <h2>Navigation bar</h2>
+  <button id="setButtons">Show page buttons</button>
+  <button id="clearButtons">Remove page buttons</button>
+  <button id="setTitle">Set title</button>
+  <button id="interceptOn">Intercept back</button>
+  <button id="interceptOff">Stop intercepting</button>
+</section>
+
+<section>
+  <h2>Close requests</h2>
+  <button id="close">navigation.close</button>
+  <button id="windowClose">window.close()</button>
+  <p>WebKit ignores <code>window.close()</code> from a page whose history has more than one entry.</p>
+</section>
+
+<pre id="log"></pre>
+
+<script>
+  const log = document.getElementById('log');
+  const show = (label, value) => {
+    log.textContent = `${label}${value === undefined ? '' : ' ' + JSON.stringify(value)}\n` + log.textContent;
+  };
+  const isSecond = location.pathname.endsWith('/second.html');
+  if (isSecond) {
+    document.title = 'Second page';
+    document.getElementById('heading').textContent = 'Second page';
+    document.getElementById('history').innerHTML = '<a class="button" href="index.html">Back to the first page (a new entry)</a>';
+  }
+
+  async function call(method, params) {
+    try {
+      show(`ok ${method}`, await HybridWeb.call(method, params));
+    } catch (error) {
+      show(`error ${method}`, { code: error.code, message: error.message });
+    }
+  }
+
+  async function start() {
+    const status = document.getElementById('status');
+    if (!window.HybridWeb || !HybridWeb.isAvailable) {
+      status.textContent = 'Not running inside the app: the bridge is unavailable.';
+      return;
+    }
+    try {
+      const info = await HybridWeb.ready();
+      status.textContent = `Bridge ${info.version}: ${info.methods.length} methods granted.`;
+    } catch (error) {
+      status.textContent = `Handshake failed: ${error.code}`;
+      return;
+    }
+    const on = (id, handler) => document.getElementById(id).addEventListener('click', handler);
+    on('setButtons', () => call('navigation.setButtons', {
+      buttons: [{ id: 'refresh', systemImage: 'arrow.clockwise' }, { id: 'hello', title: 'Hello' }],
+    }));
+    on('clearButtons', () => call('navigation.setButtons', { buttons: [] }));
+    on('setTitle', () => call('navigation.setTitle', { title: 'Set by the page' }));
+    on('interceptOn', () => call('navigation.setBackInterception', { enabled: true }));
+    on('interceptOff', () => call('navigation.setBackInterception', { enabled: false }));
+    on('close', () => call('navigation.close'));
+    on('windowClose', () => { show('window.close()'); window.close(); });
+
+    HybridWeb.on('navigation.buttonTapped', ({ id }) => {
+      show('navigation.buttonTapped', { id });
+      if (id === 'refresh') location.reload();
+    });
+    HybridWeb.on('navigation.backRequested', () => show('navigation.backRequested'));
+  }
+
+  start();
+</script>
+</body>
+</html>

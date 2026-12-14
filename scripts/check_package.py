@@ -4,10 +4,11 @@
   1. Swift `import`s are limited to an allow-list of system frameworks and the package's own
      `HybridWeb*` modules (tests may also import XCTest).
   2. `Package.swift` declares no external package dependencies.
-  3. `HybridWebCore` stays free of UIKit, WebKit and Combine.
-  4. `Sources/` contains no `@unchecked Sendable`, `nonisolated(unsafe)` or `static let shared`.
+  3. `SwiftUI` and `Observation` are imported only by `HybridWebSwiftUI` and its tests.
+  4. `HybridWebCore` stays free of UIKit, WebKit and Combine.
+  5. `Sources/` contains no `@unchecked Sendable`, `nonisolated(unsafe)` or `static let shared`.
      A justified exception carries `// hybridweb-allow: <reason>` on the same line.
-  5. The checked-in JavaScript bundle matches its sources and build script (the `source-sha256`
+  6. The checked-in JavaScript bundle matches its sources and build script (the `source-sha256`
      in the bundle banner equals the hash of the sources), so builds and CI never need node.
 
 Uses the Python standard library only, so it runs on any CI runner.
@@ -34,8 +35,11 @@ ALLOWED_IMPORTS = {
     "Foundation", "UIKit", "WebKit", "Combine", "Network", "Photos", "PhotosUI", "AVFoundation",
     "CoreLocation", "QuickLook", "UniformTypeIdentifiers", "SafariServices", "os", "Dispatch", "ImageIO",
     "CoreGraphics", "QuartzCore", "PackageDescription", "CryptoKit", "Security",
-    "AuthenticationServices",
+    "AuthenticationServices", "SwiftUI", "Observation",
 }
+# Frameworks that only the SwiftUI target (and its tests) may import.
+SWIFTUI_ONLY_IMPORTS = {"SwiftUI", "Observation"}
+SWIFTUI_ROOTS = ("Sources/HybridWebSwiftUI/", "Tests/HybridWebSwiftUITests/")
 TEST_ONLY_IMPORTS = {"XCTest"}
 CORE_FORBIDDEN_IMPORTS = {"UIKit", "WebKit", "Combine"}
 IMPORT_LINE = re.compile(
@@ -95,6 +99,11 @@ def check_swift_sources(package_root):
             line = line_of(text, match.start())
             if not (module.startswith("HybridWeb") or module in allowed):
                 errors.append(f"{rel}:{line}: import {module} is not on the allow-list")
+            if module in SWIFTUI_ONLY_IMPORTS and not rel.startswith(SWIFTUI_ROOTS):
+                errors.append(
+                    f"{rel}:{line}: import {module} is only allowed under "
+                    "Sources/HybridWebSwiftUI/ and Tests/HybridWebSwiftUITests/"
+                )
             if rel.startswith("Sources/HybridWebCore/") and module in CORE_FORBIDDEN_IMPORTS:
                 errors.append(f"{rel}:{line}: HybridWebCore must not import {module}")
 

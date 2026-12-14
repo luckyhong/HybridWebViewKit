@@ -8,7 +8,7 @@ public enum HybridWebUIStrings {
     /// Keys are listed in the module's `Localizable.strings`.
     public static var override: (@MainActor (String) -> String?)?
 
-    static func string(_ key: String) -> String {
+    package static func string(_ key: String) -> String {
         if let replacement = override?(key) {
             return replacement
         }
@@ -17,8 +17,8 @@ public enum HybridWebUIStrings {
 
     package static var ok: String { string("button.ok") }
     package static var cancel: String { string("button.cancel") }
-    static var retry: String { string("button.retry") }
-    static var close: String { string("button.close") }
+    package static var retry: String { string("button.retry") }
+    package static var close: String { string("button.close") }
 
     /// A short message describing a load failure.
     static func message(for error: HybridWebError) -> String {
