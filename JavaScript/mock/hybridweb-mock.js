@@ -17,6 +17,8 @@
   var HANDLER_NAME = 'hybridWebBridge';
   var RECEIVER_NAME = '__hybridWebBridgeReceive';
   var DEFAULT_VERSION = '1.0';
+  var DEFAULT_REQUEST_TIMEOUT = 30000;
+  var DEFAULT_MAX_MESSAGE_BYTES = 1048576;
 
   /** Details of errors created with `HybridWebMock.error`, keyed by the Error object. */
   var mockErrors = new WeakMap();
@@ -81,6 +83,37 @@
     return '{"id":' + JSON.stringify(id) + ',"ok":true,"result":' + resultText + '}';
   }
 
+  /** Number of UTF-8 bytes of `text`. */
+  function utf8Length(text) {
+    var bytes = 0;
+    for (var index = 0; index < text.length; index++) {
+      var code = text.charCodeAt(index);
+      if (code < 0x80) {
+        bytes += 1;
+      } else if (code < 0x800) {
+        bytes += 2;
+      } else if (code >= 0xD800 && code <= 0xDBFF && index + 1 < text.length &&
+        text.charCodeAt(index + 1) >= 0xDC00 && text.charCodeAt(index + 1) <= 0xDFFF) {
+        bytes += 4;
+        index++;
+      } else {
+        bytes += 3;
+      }
+    }
+    return bytes;
+  }
+
+  /** Reads a non-negative finite number option; throws for anything else. */
+  function numberOption(name, value, fallback, minimum) {
+    if (value === undefined) {
+      return fallback;
+    }
+    if (typeof value !== 'number' || !isFinite(value) || value < minimum) {
+      throw new TypeError('HybridWebMock: ' + name + ' must be a number of at least ' + minimum);
+    }
+    return value;
+  }
+
   /** A controller for an environment where nothing was installed. */
   function inactiveController() {
     var controller = {
@@ -139,12 +172,17 @@
       throw new TypeError('HybridWebMock: version must look like "1.0"');
     }
     var events = Array.isArray(options.events) ? options.events.slice().sort() : [];
+    var latency = numberOption('latency', options.latency, 0, 0);
+    var requestTimeout = numberOption('requestTimeout', options.requestTimeout, DEFAULT_REQUEST_TIMEOUT, 0);
+    var maxMessageBytes = numberOption('maxMessageBytes', options.maxMessageBytes, DEFAULT_MAX_MESSAGE_BYTES, 1);
     var origin = location.origin || (location.protocol + '//' + location.host);
 
     /** Registered methods: qualified name to `{ kind: 'handler' | 'fail' | 'deny', ... }`. */
     var registry = new Map();
     var calls = [];
     var handshaken = false;
+    /** Requests that have not been answered yet. */
+    var pending = new Set();
 
     function register(method, entry) {
       if (typeof method !== 'string' || method === '') {
@@ -217,10 +255,10 @@
       );
     }
 
-    function requestReply(message) {
+    /** The reply text for a request, once its outcome is known. */
+    function outcomeFor(message, entry) {
       var params = message.params === undefined ? null : message.params;
       calls.push({ id: message.id, method: message.method, params: copy(params) });
-      var entry = registry.get(message.method);
       if (entry && entry.kind === 'deny') {
         return Promise.resolve(failureReply(message.id, 'not_authorized'));
       }
@@ -236,7 +274,63 @@
       return runHandler(entry, message, params);
     }
 
+    /**
+     * Answers a request once. Whatever settles it first wins (reply, timeout, navigation); anything
+     * arriving later is dropped, and the timers are cleared.
+     */
+    function requestReply(message) {
+      var entry = registry.get(message.method);
+      return new Promise(function (resolve) {
+        var request = { id: message.id, done: false, timer: null, delayTimer: null };
+        function finish(text) {
+          if (request.done) {
+            return;
+          }
+          request.done = true;
+          clearTimeout(request.timer);
+          clearTimeout(request.delayTimer);
+          pending.delete(request);
+          if (utf8Length(text) > maxMessageBytes) {
+            text = failureReply(message.id, 'payload_too_large', 'Result too large');
+          }
+          resolve(text);
+        }
+        request.cancel = function () {
+          finish(failureReply(message.id, 'cancelled', 'Page navigated away'));
+        };
+        pending.add(request);
+        request.timer = setTimeout(function () {
+          finish(failureReply(message.id, 'timeout'));
+        }, requestTimeout);
+        var delay = entry && entry.kind === 'handler' && entry.options.latency !== undefined
+          ? entry.options.latency : latency;
+        outcomeFor(message, entry).then(function (text) {
+          if (request.done) {
+            return;
+          }
+          if (delay > 0) {
+            request.delayTimer = setTimeout(function () { finish(text); }, delay);
+          } else {
+            finish(text);
+          }
+        });
+      });
+    }
+
+    /** The id of an oversized message, when it can still be found, so the page gets its answer. */
+    function idOfOversized(text) {
+      try {
+        var parsed = JSON.parse(text);
+        return parsed && typeof parsed.id === 'string' ? parsed.id : '';
+      } catch (parseError) {
+        return '';
+      }
+    }
+
     function postMessage(text) {
+      if (typeof text === 'string' && utf8Length(text) > maxMessageBytes) {
+        return Promise.resolve(failureReply(idOfOversized(text), 'payload_too_large', 'Message too large'));
+      }
       var message;
       try {
         message = typeof text === 'string' ? JSON.parse(text) : null;
@@ -261,7 +355,11 @@
         if (typeof handler !== 'function') {
           throw new TypeError('HybridWebMock: handler must be a function');
         }
-        register(method, { kind: 'handler', handler: handler, options: handlerOptions || {} });
+        var perMethod = {};
+        if (handlerOptions && handlerOptions.latency !== undefined) {
+          perMethod.latency = numberOption('latency', handlerOptions.latency, 0, 0);
+        }
+        register(method, { kind: 'handler', handler: handler, options: perMethod });
         return controller;
       },
       fail: function (method, code, message, details) {
@@ -297,10 +395,13 @@
         return true;
       },
       simulateNavigation: function () {
-        // A new document forgets the handshake; the SDK shakes hands again on its next call.
+        // Calls of the old document are answered cancelled; the new document has to shake hands again.
+        Array.from(pending).forEach(function (request) { request.cancel(); });
         handshaken = false;
       },
-      get calls() { return calls.slice(); },
+      get calls() {
+        return calls.map(function (call) { return { id: call.id, method: call.method, params: copy(call.params) }; });
+      },
       clearCalls: function () { calls.length = 0; }
     };
 

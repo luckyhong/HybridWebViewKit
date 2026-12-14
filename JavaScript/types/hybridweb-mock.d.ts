@@ -14,11 +14,11 @@ export interface HybridWebMockOptions {
   handshakeError?: HybridWebErrorCode;
   /** Events the page may subscribe to, as `namespace.event`. */
   events?: string[];
-  /** Delay in milliseconds before every reply. Defaults to 0. Can also be set per method, see `handle()`. */
+  /** Delay in milliseconds before every call reply (the handshake is not delayed). Defaults to 0. Can also be set per method, see `handle()`. */
   latency?: number;
-  /** Milliseconds a handler may run before the reply is `timeout`. Defaults to 30000, like the app. */
+  /** Milliseconds from receiving a call until the reply is `timeout`, latency included. Defaults to 30000, like the app. */
   requestTimeout?: number;
-  /** Byte limit of one message. Defaults to 1048576. Larger messages are answered with `payload_too_large`. */
+  /** Byte limit of one message. Defaults to 1048576. Larger calls, and larger results, are answered with `payload_too_large`. */
   maxMessageBytes?: number;
   /** Handlers registered at install time. */
   methods?: Record<string, HybridWebMockHandler>;
@@ -46,11 +46,11 @@ export interface HybridWebMockController {
   fail(method: string, code: HybridWebErrorCode, message?: string, details?: unknown): this;
   /** Simulates access rules that do not grant the method: it is missing from the handshake and calls answer not_authorized. */
   deny(method: string): this;
-  /** Sends an event through the receiver the SDK defines. Returns false when the SDK is not loaded, the event is not declared, or the page has not shaken hands yet, like a native emit. */
+  /** Sends an event through the receiver the SDK defines. Returns false (with a console warning) when the SDK is not loaded, the event is not declared, the page has not shaken hands yet, or the data is not JSON-encodable. */
   emit(event: string, data?: unknown): boolean;
   /** Simulates the page loading a new document: pending calls answer cancelled, the handshake is void and the SDK shakes hands again on its next call. */
   simulateNavigation(): void;
-  /** Calls received so far, in order (the handshake is not included). */
+  /** Copies of the calls received so far, in order (the handshake is not included). */
   readonly calls: ReadonlyArray<{ id: string; method: string; params: unknown }>;
   clearCalls(): void;
 }

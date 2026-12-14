@@ -1,5 +1,5 @@
 // Tests the browser mock together with the shipped SDK file (not the source), each in a fresh vm context.
-import { test } from 'node:test';
+import { test, mock as nodeMock } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
@@ -26,8 +26,9 @@ function page({ url = 'http://localhost:8080/', webkit } = {}) {
   }
   const context = vm.createContext({
     window,
-    setTimeout,
-    clearTimeout,
+    // Look the timers up on every call so `mock.timers` can replace them.
+    setTimeout: (...args) => setTimeout(...args),
+    clearTimeout: (...args) => clearTimeout(...args),
     console: {
       warn: (...args) => logs.warn.push(args),
       info: (...args) => logs.info.push(args),
@@ -61,7 +62,6 @@ test('loading the mock file alone does nothing', () => {
   p.loadSdk();
   assert.equal(p.window.webkit, undefined);
   assert.equal(p.HybridWeb.isAvailable, false);
-  assert.equal(p.window.webkit, undefined);
 });
 
 test('development hosts are allowed', () => {
@@ -377,4 +377,240 @@ test('emit reaches declared events only once the page has shaken hands', async (
   assert.deepEqual(plain(seen), [{ n: 1 }]);
   mock.simulateNavigation();
   assert.equal(mock.emit('test.changed', 2), false, 'handshake voided');
+});
+
+test('emit hands the SDK the wire event; only subscribed listeners receive it', async () => {
+  const p = ready({ events: ['test.a', 'test.b'] });
+  await p.HybridWeb.ready();
+  const a = [];
+  const b = [];
+  p.HybridWeb.on('test.a', (data) => a.push(data));
+  p.HybridWeb.on('test.b', (data) => b.push(data));
+  assert.equal(p.mock.emit('test.a', { n: 1 }), true);
+  assert.deepEqual([plain(a), b], [[{ n: 1 }], []]);
+});
+
+test('emit with data that is not JSON-encodable returns false and warns without throwing', async () => {
+  const p = ready({ events: ['test.a'] });
+  await p.HybridWeb.ready();
+  const before = p.logs.warn.length;
+  assert.equal(p.mock.emit('test.a', { value: BigInt(1) }), false);
+  const cycle = {};
+  cycle.self = cycle;
+  assert.equal(p.mock.emit('test.a', cycle), false);
+  assert.equal(p.logs.warn.length, before + 2);
+});
+
+test('emit warns for each refusal', async () => {
+  const p = page();
+  const mock = p.install({ events: ['test.a'] });
+  mock.emit('test.a');
+  p.loadSdk();
+  mock.emit('test.undeclared');
+  mock.simulateNavigation();
+  mock.emit('test.a');
+  assert.equal(p.logs.warn.length, 3);
+});
+
+// MARK: - Navigation
+
+test('after simulateNavigation the next call is refused once, the SDK shakes hands again and retries', async () => {
+  const p = ready({ methods: { 'test.echo': (params) => params } });
+  await p.HybridWeb.call('test.echo', 1);
+  p.mock.simulateNavigation();
+  assert.equal(await p.HybridWeb.call('test.echo', 2), 2);
+  // First call, the call refused after navigation, and its retry.
+  assert.deepEqual(plain(p.mock.calls.map((call) => call.params)), [1, 2, 2]);
+});
+
+test('the call refused after navigation is logged and the retry is a second record', async () => {
+  const p = ready({ methods: { 'test.echo': (params) => params } });
+  await p.HybridWeb.ready();
+  p.mock.simulateNavigation();
+  p.mock.clearCalls();
+  assert.equal(await p.HybridWeb.call('test.echo', 5), 5);
+  assert.equal(p.mock.calls.length, 2);
+});
+
+test('simulateNavigation answers pending calls cancelled and the late result is dropped', async () => {
+  const p = ready();
+  let release;
+  p.mock.handle('test.slow', () => new Promise((resolve) => { release = resolve; }));
+  const call = p.HybridWeb.call('test.slow');
+  await new Promise((resolve) => setImmediate(resolve));
+  p.mock.simulateNavigation();
+  await assert.rejects(call, (error) => error.code === 'cancelled' && error.message === 'Page navigated away');
+  release('late');
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('on the wire a pending call is answered once even when the handler finishes later', async () => {
+  const p = page();
+  let release;
+  const mock = p.install();
+  mock.handle('test.slow', () => new Promise((resolve) => { release = resolve; }));
+  const transport = p.window.webkit.messageHandlers.hybridWebBridge;
+  await transport.postMessage(JSON.stringify({ type: 'handshake', id: 'h', versions: ['1.0'] }));
+  let replies = 0;
+  const reply = transport.postMessage(JSON.stringify({ type: 'request', id: 'r1', method: 'test.slow' }))
+    .then((text) => { replies += 1; return JSON.parse(text); });
+  await new Promise((resolve) => setImmediate(resolve));
+  mock.simulateNavigation();
+  assert.deepEqual(plain(await reply), { id: 'r1', ok: false, error: { code: 'cancelled', message: 'Page navigated away' } });
+  release('late');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(replies, 1);
+});
+
+// MARK: - Calls, deny and handshake order
+
+test('a denied method answers not_authorized even before the handshake', async () => {
+  const p = page();
+  p.install().deny('test.secret');
+  const transport = p.window.webkit.messageHandlers.hybridWebBridge;
+  const reply = JSON.parse(await transport.postMessage(JSON.stringify({ type: 'request', id: 'r1', method: 'test.secret' })));
+  assert.equal(reply.error.code, 'not_authorized');
+});
+
+test('calls returns copies; changing them does not change the log', async () => {
+  const p = ready({ methods: { 'test.echo': (params) => params } });
+  await p.HybridWeb.call('test.echo', { list: [1] });
+  const first = p.mock.calls;
+  first[0].method = 'changed';
+  first[0].params.list.push(2);
+  first.pop();
+  const second = plain(p.mock.calls);
+  assert.equal(second.length, 1);
+  assert.equal(second[0].method, 'test.echo');
+  assert.deepEqual(second[0].params, { list: [1] });
+});
+
+// MARK: - Timeout, size, latency
+
+test('a handler that never answers is answered timeout after requestTimeout', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const p = ready({ requestTimeout: 50 });
+  p.mock.handle('test.hang', () => new Promise(() => {}));
+  const call = p.HybridWeb.call('test.hang');
+  const outcome = call.then(() => null, (error) => error.code);
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(49);
+  await new Promise((resolve) => setImmediate(resolve));
+  let settled = false;
+  outcome.then(() => { settled = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(settled, false);
+  t.mock.timers.tick(1);
+  assert.equal(await outcome, 'timeout');
+});
+
+test('the default request timeout is 30000 ms', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const p = page();
+  const mock = p.install();
+  mock.handle('test.hang', () => new Promise(() => {}));
+  const transport = p.window.webkit.messageHandlers.hybridWebBridge;
+  await transport.postMessage(JSON.stringify({ type: 'handshake', id: 'h', versions: ['1.0'] }));
+  const reply = transport.postMessage(JSON.stringify({ type: 'request', id: 'r1', method: 'test.hang' }));
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(29999);
+  let settled = false;
+  reply.then(() => { settled = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(settled, false);
+  t.mock.timers.tick(1);
+  assert.equal(JSON.parse(await reply).error.code, 'timeout');
+});
+
+test('a reply that arrives after the timeout is dropped and answers nothing twice', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const p = page();
+  let release;
+  const mock = p.install({ requestTimeout: 10 });
+  mock.handle('test.slow', () => new Promise((resolve) => { release = resolve; }));
+  const transport = p.window.webkit.messageHandlers.hybridWebBridge;
+  await transport.postMessage(JSON.stringify({ type: 'handshake', id: 'h', versions: ['1.0'] }));
+  const reply = transport.postMessage(JSON.stringify({ type: 'request', id: 'r1', method: 'test.slow' }));
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(10);
+  assert.equal(JSON.parse(await reply).error.code, 'timeout');
+  release('late');
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(1000);
+});
+
+test('an answered call leaves no timer behind', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const p = ready({ requestTimeout: 50 });
+  p.mock.handle('test.fast', () => 1);
+  const call = p.HybridWeb.call('test.fast');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await call, 1);
+  // Nothing may fire later and disturb the page.
+  t.mock.timers.tick(1000);
+});
+
+test('maxMessageBytes answers a call that is too large with payload_too_large', async () => {
+  const p = ready({ maxMessageBytes: 256, methods: { 'test.echo': (params) => params } });
+  await p.HybridWeb.ready();
+  assert.equal(await p.HybridWeb.call('test.echo', 'ok'), 'ok');
+  await assert.rejects(
+    p.HybridWeb.call('test.echo', 'x'.repeat(300)),
+    (error) => error.code === 'payload_too_large' && error.message === 'Message too large'
+  );
+});
+
+test('maxMessageBytes also limits the result', async () => {
+  const p = ready({ maxMessageBytes: 256 });
+  p.mock.handle('test.big', () => 'y'.repeat(400));
+  await assert.rejects(
+    p.HybridWeb.call('test.big'),
+    (error) => error.code === 'payload_too_large' && error.message === 'Result too large'
+  );
+});
+
+test('the size limit counts bytes, not characters', async () => {
+  const p = page();
+  const mock = p.install({ maxMessageBytes: 100 });
+  mock.handle('test.echo', (params) => params);
+  const transport = p.window.webkit.messageHandlers.hybridWebBridge;
+  await transport.postMessage(JSON.stringify({ type: 'handshake', id: 'h', versions: ['1.0'] }));
+  const text = JSON.stringify({ type: 'request', id: 'r1', method: 'test.echo', params: '\u4e2d'.repeat(30) });
+  assert.ok(text.length < 100 && Buffer.byteLength(text) > 100);
+  assert.equal(JSON.parse(await transport.postMessage(text)).error.code, 'payload_too_large');
+});
+
+test('latency delays every reply by at least that long, per-method latency wins', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const p = ready({ latency: 30 });
+  p.mock.handle('test.global', () => 'g').handle('test.slow', () => 's', { latency: 80 });
+  await p.HybridWeb.ready();
+  const track = (promise) => {
+    const state = { done: false };
+    promise.then(() => { state.done = true; });
+    return state;
+  };
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const global = track(p.HybridWeb.call('test.global'));
+  const slow = track(p.HybridWeb.call('test.slow'));
+  await flush();
+  t.mock.timers.tick(29);
+  await flush();
+  assert.deepEqual([global.done, slow.done], [false, false]);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.deepEqual([global.done, slow.done], [true, false]);
+  t.mock.timers.tick(49);
+  await flush();
+  assert.equal(slow.done, false);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(slow.done, true);
+});
+
+test('invalid numeric options are programming errors', () => {
+  assert.throws(() => page().install({ latency: -1 }), /latency/);
+  assert.throws(() => page().install({ requestTimeout: 'soon' }), /requestTimeout/);
+  assert.throws(() => page().install({ maxMessageBytes: 0 }), /maxMessageBytes/);
+  assert.throws(() => page().install().handle('test.a', () => 1, { latency: -5 }), /latency/);
 });
