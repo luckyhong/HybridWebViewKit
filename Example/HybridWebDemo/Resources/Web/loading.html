@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Loading &amp; Errors</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body data-console="off">
+<main>
+  <header class="hero">
+    <span class="eyebrow">Browser mode · Local server</span>
+    <h1>Loading and errors</h1>
+    <p class="lead">What the app adds to its own loads, how progress is shown, and what happens when a load
+      fails.</p>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">This request, as the server saw it</h2>
+    <div class="card">
+      <div class="field"><span class="key"><code>X-Demo-Client</code></span><span class="value">{{CLIENT}}</span></div>
+      <div class="field"><span class="key"><code>X-Demo-Load</code></span><span class="value">{{LOAD}}</span></div>
+      <div class="field"><span class="key"><code>Cookie</code></span><span class="value">{{COOKIE}}</span></div>
+    </div>
+    <p class="group-footer">Headers come from a <code>HybridWebRequestHeaderProviding</code> object and the cookie
+      from a <code>HybridWebCookieProviding</code> object. Pull down to reload and see the load change.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Progress</h2>
+    <div class="card">
+      <a class="row" href="/loading/slow"><span class="row-text">Open a slow page<span class="row-sub">The server answers after three seconds</span></span><span class="chevron"></span></a>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Failures</h2>
+    <div class="card">
+      <a class="row" href="/loading/missing"><span class="row-text">404 Not Found<span class="row-sub">An HTTP error status</span></span><span class="chevron"></span></a>
+      <a class="row" href="/loading/error"><span class="row-text">500 Internal Server Error<span class="row-sub">An HTTP error status</span></span><span class="chevron"></span></a>
+      <a class="row" href="http://127.0.0.1:9/"><span class="row-text">Unreachable server<span class="row-sub">Nothing listens on port 9</span></span><span class="chevron"></span></a>
+    </div>
+    <p class="group-footer">With <code>httpErrors = .failsOnErrorStatus</code> the session fails these loads, and the
+      controller shows its retry view. Retry reloads the failed page.</p>
+  </section>
+</main>
+</body>
+</html>

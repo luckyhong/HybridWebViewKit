@@ -2,9 +2,8 @@ import HybridWebBridgeTesting
 import HybridWebViewKit
 import XCTest
 
-@testable import HybridWebDemo
-
-/// Tests the demo's `GreetingPlugin` the way a host would test its own plugin: with the harness from
+/// Tests the `GreetingPlugin` of the JavaScript Bridge demo (`HybridWebDemo/Demos/Bridge/GreetingPlugin.swift`,
+/// compiled into this test bundle) the way a host would test its own plugin: with the harness from
 /// `HybridWebBridgeTesting`, no web view and no simulator window.
 @MainActor
 final class GreetingPluginTests: XCTestCase {
@@ -14,7 +13,7 @@ final class GreetingPluginTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         harness = try HybridWebBridgeTestHarness(
-            accessRules: [HybridWebBridgeAccessRule(origin: .exact(app))],
+            accessRules: [HybridWebBridgeAccessRule(origin: .exact(app), methods: .namespaces(["greeting"]))],
             plugins: [GreetingPlugin()]
         )
     }
@@ -25,6 +24,8 @@ final class GreetingPluginTests: XCTestCase {
         try await super.tearDown()
     }
 
+    // MARK: - hello
+
     func testHelloGreetsByNameAndCounts() async throws {
         let first = await harness.call("greeting.hello", params: ["name": "  Ada "], from: .main(app))
         XCTAssertEqual(first.result, ["text": "Hello, Ada!", "count": 1])
@@ -32,18 +33,15 @@ final class GreetingPluginTests: XCTestCase {
         XCTAssertEqual(second.result, ["text": "Hello, Grace!", "count": 2])
     }
 
-    func testHelloEmitsChangedWithTheNewCount() async throws {
-        _ = await harness.call("greeting.hello", params: ["name": "Ada"], from: .main(app))
-        let recorded = try await harness.waitForEvent("greeting.changed")
-        XCTAssertEqual(recorded.event.data, ["count": 1])
-        XCTAssertTrue(recorded.wasDelivered)
-        XCTAssertEqual(harness.emittedEvents.map(\.wasDelivered), [true])
-    }
-
     func testAnEmptyNameIsRejectedWithoutEchoingIt() async {
         let reply = await harness.call("greeting.hello", params: ["name": "   "], from: .main(app))
         XCTAssertEqual(reply.errorCode, .invalidParams)
-        XCTAssertTrue(harness.emittedEvents.isEmpty)
+        XCTAssertEqual(reply.error?.message, "Parameter 'name' is empty")
+    }
+
+    func testAMissingNameIsInvalid() async {
+        let reply = await harness.call("greeting.hello", params: ["first": "Ada"], from: .main(app))
+        XCTAssertEqual(reply.errorCode, .invalidParams)
     }
 
     func testANewDocumentStartsCountingAgain() async {
@@ -51,6 +49,61 @@ final class GreetingPluginTests: XCTestCase {
         harness.simulateDocumentChange()
         let reply = await harness.call("greeting.hello", params: ["name": "Ada"], from: .main(app))
         XCTAssertEqual(reply.result?["count"], 1)
+    }
+
+    // MARK: - countdown and greeting.tick
+
+    func testCountdownEmitsATickPerSecondThenAnswers() async throws {
+        let reply = await harness.call("greeting.countdown", params: ["from": 1], from: .main(app))
+        XCTAssertEqual(reply.result, ["ticks": 2])
+
+        let first = try await harness.waitForEvent("greeting.tick")
+        XCTAssertEqual(first.event.data, ["remaining": 1])
+        let last = try await harness.waitForEvent("greeting.tick")
+        XCTAssertEqual(last.event.data, ["remaining": 0])
+        // The page completed the handshake, the plugin declares `tick` and the origin is granted `greeting`.
+        XCTAssertEqual(harness.emittedEvents.map(\.wasDelivered), [true, true])
+    }
+
+    func testCountdownOutsideItsRangeIsRejectedWithoutEvents() async {
+        for from in [0, 11] {
+            let reply = await harness.call("greeting.countdown", params: ["from": .number(Double(from))], from: .main(app))
+            XCTAssertEqual(reply.errorCode, .invalidParams, "from: \(from)")
+        }
+        XCTAssertTrue(harness.emittedEvents.isEmpty)
+    }
+
+    func testLeavingThePageCancelsARunningCountdown() async throws {
+        let pending = harness.start("greeting.countdown", params: ["from": 10], from: .main(app))
+        _ = try await harness.waitForEvent("greeting.tick")
+        XCTAssertEqual(harness.pendingRequestCount, 1)
+
+        harness.simulateDocumentChange()
+
+        let reply = await pending.response
+        XCTAssertEqual(reply.errorCode, .cancelled)
+        XCTAssertEqual(harness.pendingRequestCount, 0)
+    }
+
+    // MARK: - wait and fail
+
+    func testWaitAnswersWithTheDelay() async {
+        let reply = await harness.call("greeting.wait", params: ["seconds": 0], from: .main(app))
+        XCTAssertEqual(reply.result, ["waited": 0])
+    }
+
+    func testASwiftErrorReachesThePageAsInternalErrorWithoutDetails() async {
+        let reply = await harness.call("greeting.fail", from: .main(app))
+        XCTAssertEqual(reply.errorCode, .internalError)
+        XCTAssertFalse(reply.wireText.contains("InternalFailure"))
+        XCTAssertNil(reply.error?.details)
+    }
+
+    // MARK: - Access
+
+    func testUnknownMethodsAreNotFound() async {
+        let reply = await harness.call("greeting.goodbye", from: .main(app))
+        XCTAssertEqual(reply.errorCode, .methodNotFound)
     }
 
     func testOtherOriginsAreRefused() async {

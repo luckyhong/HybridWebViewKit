@@ -51,10 +51,15 @@ async function calls(): Promise<void> {
   void [custom, unknownResult, legacy];
 
   // A merged host plugin is typed as well.
-  const hello: { text: string } = await HybridWeb.call('greeting.hello', { name: 'Ada' });
+  const hello: { text: string; count: number } = await HybridWeb.call('greeting.hello', { name: 'Ada' });
+  const ticks: number = (await HybridWeb.call('greeting.countdown', { from: 3 })).ticks;
+  await HybridWeb.call('greeting.wait', { seconds: 3 }, { timeout: 1000 });
+  await HybridWeb.call('greeting.fail');
   // @ts-expect-error name must be a string
   await HybridWeb.call('greeting.hello', { name: 1 });
-  void hello;
+  // @ts-expect-error countdown needs `from`
+  await HybridWeb.call('greeting.countdown');
+  void [hello, ticks];
 }
 
 function events(): void {
@@ -67,9 +72,9 @@ function events(): void {
     const scheme: 'light' | 'dark' = data.colorScheme;
     void scheme;
   });
-  HybridWeb.on('greeting.changed', (data) => {
-    const count: number = data.count;
-    void count;
+  HybridWeb.on('greeting.tick', (data) => {
+    const remaining: number = data.remaining;
+    void remaining;
   });
   HybridWeb.on('navigation.backRequested', (data) => {
     const none: null = data;

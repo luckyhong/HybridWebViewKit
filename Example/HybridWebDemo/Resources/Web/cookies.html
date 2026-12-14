@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cookies</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body data-console="off">
+<main>
+  <section class="group" style="margin-top: 8px">
+    <h2 class="group-title">This page</h2>
+    <div class="card">
+      <div class="prose"><span class="row-sub">Cookie header the server received</span><br><code id="header">{{COOKIE_HEADER}}</code></div>
+      <div class="prose"><span class="row-sub"><code>document.cookie</code> (no HTTP-only cookies)</span><br><code id="script">–</code></div>
+    </div>
+  </section>
+  <section class="group">
+    <div class="card">
+      <button class="row" id="set-js">Set a cookie with JavaScript<span class="detail mono">js_theme</span></button>
+      <a class="row" href="/cookies/set">Ask the server to set cookies<span class="detail mono">Set-Cookie</span></a>
+      <button class="row" id="reload">Reload the page</button>
+    </div>
+  </section>
+</main>
+<script>
+  const show = () => {
+    document.getElementById('script').textContent = document.cookie || '(none)';
+  };
+  document.getElementById('set-js').addEventListener('click', () => {
+    document.cookie = `js_theme=${Math.random() < 0.5 ? 'dark' : 'light'}; path=/; max-age=3600; samesite=lax`;
+    show();
+  });
+  document.getElementById('reload').addEventListener('click', () => location.reload());
+  show();
+</script>
+</body>
+</html>

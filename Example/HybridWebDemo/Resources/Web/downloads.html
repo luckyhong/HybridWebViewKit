@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Downloads</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body data-console="off">
+<main>
+  <header class="hero">
+    <span class="eyebrow">Browser mode · Local server</span>
+    <h1>Downloads</h1>
+    <p class="lead">Files are saved by the session and handed to the app's download handler, which previews
+      them with Quick Look.</p>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">Attachments</h2>
+    <div class="card">
+      <a class="row" href="/files/guide.pdf"><span class="row-text">User guide<span class="row-sub">PDF · <code>Content-Disposition: attachment</code></span></span><span class="detail">PDF</span></a>
+      <a class="row" href="/files/notes.txt"><span class="row-text">Field notes<span class="row-sub">Plain text · 2 KB</span></span><span class="detail">TXT</span></a>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Download attribute</h2>
+    <div class="card">
+      <a class="row" href="/files/trips.csv" download="trips.csv"><span class="row-text">Trip log<span class="row-sub">A displayable file saved because of <code>download</code></span></span><span class="detail">CSV</span></a>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Size limit</h2>
+    <div class="card">
+      <a class="row destructive" href="/files/large-log.txt"><span class="row-text">Large log file<span class="row-sub">3 MB, over this session's 1 MB limit</span></span><span class="detail">3 MB</span></a>
+    </div>
+    <p class="group-footer">The session cancels the transfer, deletes the partial file and reports
+      <code>downloadTooLarge</code> to the handler.</p>
+  </section>
+</main>
+</body>
+</html>
