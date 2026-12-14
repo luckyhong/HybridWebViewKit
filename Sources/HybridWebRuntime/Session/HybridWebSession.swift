@@ -111,7 +111,10 @@ public final class HybridWebSession {
     /// A title set by the page through the bridge. Cleared on every main-frame commit.
     var bridgeTitleOverride: String?
     /// The bridge of a hybrid session; `nil` in other modes.
-    let bridgeKernel: HybridWebBridgeKernel?
+    package let bridgeKernel: HybridWebBridgeKernel?
+    /// Told about every `emit(_:)` of an open session, with whether the event would reach the page.
+    /// While set, events are not sent to the web view; the plugin test harness uses this.
+    package var bridgeEventObserver: (@MainActor (HybridWebBridgeEvent, _ wasDelivered: Bool) -> Void)?
     /// The SDK user script, injected only while the main frame's origin is trusted.
     let bridgeUserScript: WKUserScript?
     var isBridgeUserScriptInstalled = false

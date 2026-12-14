@@ -68,6 +68,36 @@ final class HybridWebBridgeProtocolTests: XCTestCase {
         }
     }
 
+    func testResponseDecodesOutboundFixtures() throws {
+        let fixtures = try loadFixtures()
+        var decoded: [String: HybridWebBridgeResponse] = [:]
+        for fixture in fixtures.outbound {
+            let response = HybridWebBridgeResponse.decode(wireText: fixture.wire.jsonString())
+            if fixture.wire["ok"] == nil {
+                // Events are not replies.
+                XCTAssertNil(response, fixture.name)
+            } else {
+                XCTAssertEqual(response?.jsonValue, fixture.wire, fixture.name)
+                decoded[fixture.name] = response
+            }
+        }
+        XCTAssertEqual(decoded["success response"], .success(id: "r1", ["shared": true]))
+        XCTAssertEqual(decoded["failure response"], .failure(id: "r1", HybridWebBridgeError(.permissionDenied)))
+    }
+
+    func testResponseDecodeKeepsErrorDetailsAndRejectsMalformedText() {
+        let error = HybridWebBridgeError(.invalidParams, message: "bad", details: ["field": "a"])
+        let response = HybridWebBridgeResponse.failure(id: "r2", error)
+        XCTAssertEqual(HybridWebBridgeResponse.decode(wireText: response.jsonValue.jsonString()), response)
+        let malformed = [
+            "not json", "[]", "{}", #"{"id":"r1"}"#, #"{"id":"r1","ok":false}"#,
+            #"{"id":"r1","ok":false,"error":{"message":"x"}}"#, #"{"ok":true,"result":1}"#,
+        ]
+        for text in malformed {
+            XCTAssertNil(HybridWebBridgeResponse.decode(wireText: text), text)
+        }
+    }
+
     func testMessageSizeAndDepthLimits() {
         var limits = HybridWebBridgeLimits.default
         limits.maxMessageBytes = 64
