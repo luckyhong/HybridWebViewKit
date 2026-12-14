@@ -83,7 +83,8 @@
     documentGeneration += 1;
     count = 0; // GreetingPlugin resets its counter when the document changes.
     mock.simulateNavigation();
-    Demo.info('simulateNavigation()', 'Pending calls were cancelled; the next call shakes hands again.');
+    // demo.js loads with the page below; a tap before that has no console to write to.
+    if (window.Demo) Demo.info('simulateNavigation()', 'Pending calls were cancelled; the next call shakes hands again.');
   });
 </script>
 <script src="../../JavaScript/src/hybridweb-bridge.js"></script>
