@@ -146,6 +146,7 @@ public struct HybridWebBridgeResponse: Sendable, Equatable {
 
     /// Parses the wire text of a reply; `nil` when it is not a reply envelope (events are not replies).
     package static func decode(wireText: String) -> HybridWebBridgeResponse? {
+        // Outbound replies are size-limited, not depth-limited, so parse without a size cap.
         guard
             let value = try? HybridWebJSONValue.parse(wireText, maxBytes: Int.max, maxDepth: 128),
             let id = value["id"]?.stringValue,

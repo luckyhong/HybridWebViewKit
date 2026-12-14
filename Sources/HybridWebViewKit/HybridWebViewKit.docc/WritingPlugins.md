@@ -16,17 +16,23 @@ import HybridWebViewKit
 @MainActor
 final class GreetingPlugin: HybridWebBridgePlugin {
     struct Request: Decodable { var name: String }
-    struct Reply: Encodable { var text: String }
+    struct Reply: Codable { var text: String }
 
     let namespace = "greeting"
     let events = ["changed"]
+    private weak var session: HybridWebSession?
+
+    func didAttach(to session: HybridWebSession) {
+        self.session = session
+    }
 
     var methods: [HybridWebBridgeMethod] {
         [
-            .typed("hello") { (request: Request, _) in
+            .typed("hello") { [weak self] (request: Request, _) in
                 guard !request.name.isEmpty else {
                     throw HybridWebBridgeError(.invalidParams, message: "name is empty")
                 }
+                self?.session?.emit(HybridWebBridgeEvent(namespace: "greeting", name: "changed", data: ["name": .string(request.name)]))
                 return Reply(text: "Hello, \(request.name)")
             },
             .typed("version") { _ in Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String },
@@ -146,6 +152,7 @@ let harness = try HybridWebBridgeTestHarness(
 defer { harness.close() }
 let reply = try await harness.callResult("greeting.hello", params: ["name": "Ada"],
                                          from: .main(app), as: GreetingPlugin.Reply.self)
+// reply.text == "Hello, Ada"
 let event = try await harness.waitForEvent("greeting.changed")
 ```
 

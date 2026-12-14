@@ -67,6 +67,13 @@ harness takes the same information from the test through `HybridWebBridgeTestFra
 - `.subframe(origin)` is a child frame. Rules need `.allFrames` to admit it.
 - `.opaque()` is a frame without a usable origin, such as a sandboxed iframe. It is always refused.
 
+A page shows one main-frame document at a time. When a message arrives from the main frame of an origin
+other than the previous main frame's, the harness first simulates a document change, as a navigation
+does in an app: pending calls are answered with `cancelled`, every handshake is forgotten and plugins
+receive `documentDidChange(in:)`. Calls from `.main(a)` then `.main(b)` therefore behave like a page
+that navigated from `a` to `b`, and events are judged against `b` alone. Sub-frames and opaque frames
+never start a new document.
+
 The harness has no switch that skips access rules. A test that wants a call to succeed grants it in the
 rules, the same as an app does.
 
@@ -99,10 +106,13 @@ calls are answered with `handshake_required` until `handshake(from:versions:)` s
 
 ### Events
 
-Plugins emit events with `HybridWebSession/emit(_:)`. The harness records each one in `emittedEvents`
+Plugins emit events with ``HybridWebSession/emit(_:)``. The harness records each one in `emittedEvents`
 with `wasDelivered`: whether, under the production rules, the page would have received it. That needs a
 main frame that completed the handshake, an event the plugin declares and a rule that grants the
-namespace. Nothing is run in a page.
+namespace. Nothing is run in a page. Events a plugin emits from `didAttach(to:)` are not recorded,
+because they precede any handshake and could never be delivered. Events emitted from `didDetach(from:)`
+during `close()` are recorded with `wasDelivered` set to `false`; events emitted after `close()` returns
+are not recorded.
 
 `waitForEvent(_:timeout:)` returns the next event with a given qualified name, including one that was
 emitted before the call, so an event emitted while `call` was running is returned at once. Mind these

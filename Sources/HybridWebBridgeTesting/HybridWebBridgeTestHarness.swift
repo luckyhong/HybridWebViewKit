@@ -52,6 +52,8 @@ public final class HybridWebBridgeTestHarness {
     private let recorder: HybridWebBridgeTestRecorder
     private var callCount = 0
     private var handshakeCount = 0
+    /// The origin of the main frame that last sent a message, like the document WebKit shows.
+    private var mainFrameOrigin: HybridWebOrigin?
 
     /// Creates a harness around a session with `configuration`; plugins receive `didAttach(to:)`.
     ///
@@ -209,6 +211,7 @@ public final class HybridWebBridgeTestHarness {
         id: String? = nil
     ) -> HybridWebBridgeTestPendingCall {
         let id = id ?? nextCallID()
+        adoptMainFrame(frame)
         if handshakesAutomatically, !kernel.hasCompletedHandshake(frame.kernelFrame) {
             // The bridge answers handshakes before `receive` returns, so the outcome is known here.
             let handshake = sendHandshake(from: frame, versions: [.current])
@@ -244,7 +247,11 @@ public final class HybridWebBridgeTestHarness {
     /// Pending requests are answered with `HybridWebBridgeErrorCode.cancelled`, every frame's handshake
     /// is forgotten, and plugins receive `documentDidChange(in:)`. Frames handshake again with their
     /// next call when ``handshakesAutomatically`` is `true`.
+    ///
+    /// The harness also does this by itself when a message arrives from the main frame of an origin other
+    /// than the previous main frame's, because a real page cannot show two main-frame documents at once.
     public func simulateDocumentChange() {
+        mainFrameOrigin = nil
         session.bridgeDocumentDidChange()
     }
 
@@ -262,7 +269,10 @@ public final class HybridWebBridgeTestHarness {
     ///
     /// Each carries whether the page would have received it under the production rules: the main frame
     /// completed the handshake, a plugin declares the event, and the main frame's origin is granted the
-    /// event's namespace. Nothing is run in a page. Events emitted after ``close()`` are not recorded.
+    /// event's namespace. Nothing is run in a page. Events a plugin emits from `didAttach(to:)` are not
+    /// recorded, because they precede any handshake and could never be delivered. Events emitted from
+    /// `didDetach(from:)` during ``close()`` are recorded with `wasDelivered == false`; events emitted
+    /// after ``close()`` returns are not recorded.
     public var emittedEvents: [HybridWebBridgeTestEvent] {
         recorder.events
     }
@@ -303,6 +313,7 @@ public final class HybridWebBridgeTestHarness {
         from frame: HybridWebBridgeTestFrame,
         versions: [HybridWebBridgeProtocolVersion]
     ) -> HybridWebBridgeTestPendingCall {
+        adoptMainFrame(frame)
         handshakeCount += 1
         let message: HybridWebJSONValue = [
             "type": "handshake",
@@ -314,11 +325,22 @@ public final class HybridWebBridgeTestHarness {
 
     /// Hands `text` to the bridge the way WebKit's message handler does.
     private func post(_ text: String, from frame: HybridWebBridgeTestFrame) -> HybridWebBridgeTestPendingCall {
+        adoptMainFrame(frame)
         let pending = HybridWebBridgeTestPendingCall()
         kernel.receive(text, from: frame.kernelFrame) { reply in
             pending.complete(with: HybridWebBridgeTestResponse(wireText: reply))
         }
         return pending
+    }
+
+    /// A message from the main frame of a new origin means a new document: simulate the change first.
+    /// Sub-frames and opaque frames never change the remembered origin.
+    private func adoptMainFrame(_ frame: HybridWebBridgeTestFrame) {
+        guard frame.isMainFrame, let origin = frame.origin else { return }
+        if let current = mainFrameOrigin, current != origin {
+            simulateDocumentChange()
+        }
+        mainFrameOrigin = origin
     }
 
     private func nextCallID() -> String {

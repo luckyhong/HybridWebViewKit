@@ -56,6 +56,8 @@ targets:
     dependencies:
       - target: HybridWebDemo
       - package: HybridWebViewKit
+        product: HybridWebViewKit
+      - package: HybridWebViewKit
         product: HybridWebBridgeTesting
     settings:
       base:
