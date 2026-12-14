@@ -48,3 +48,31 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         ENABLE_USER_SCRIPT_SANDBOXING: true
+  HybridWebDemoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - HybridWebDemoTests
+    dependencies:
+      - target: HybridWebDemo
+      - package: HybridWebViewKit
+        product: HybridWebViewKit
+      - package: HybridWebViewKit
+        product: HybridWebBridgeTesting
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.HybridWebDemoTests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  HybridWebDemo:
+    build:
+      targets:
+        HybridWebDemo: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - HybridWebDemoTests

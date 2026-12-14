@@ -16,17 +16,23 @@ import HybridWebViewKit
 @MainActor
 final class GreetingPlugin: HybridWebBridgePlugin {
     struct Request: Decodable { var name: String }
-    struct Reply: Encodable { var text: String }
+    struct Reply: Codable { var text: String }
 
     let namespace = "greeting"
     let events = ["changed"]
+    private weak var session: HybridWebSession?
+
+    func didAttach(to session: HybridWebSession) {
+        self.session = session
+    }
 
     var methods: [HybridWebBridgeMethod] {
         [
-            .typed("hello") { (request: Request, _) in
+            .typed("hello") { [weak self] (request: Request, _) in
                 guard !request.name.isEmpty else {
                     throw HybridWebBridgeError(.invalidParams, message: "name is empty")
                 }
+                self?.session?.emit(HybridWebBridgeEvent(namespace: "greeting", name: "changed", data: ["name": .string(request.name)]))
                 return Reply(text: "Hello, \(request.name)")
             },
             .typed("version") { _ in Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String },
@@ -132,3 +138,23 @@ plugins.useSystemUI(in: controller)
 `HybridWebDeviceCapabilities` adds `camera`, `album` and `location`. Each checks the Info.plist usage
 description before it asks for permission. Missing descriptions and denied or restricted permissions map
 to dedicated error codes instead of crashing.
+
+### Test your plugin
+
+The `HybridWebBridgeTesting` product drives the production bridge code with real messages and no web
+view, so a plugin test checks access rules, parameter validation, results and events in a few lines:
+
+```swift
+let harness = try HybridWebBridgeTestHarness(
+    accessRules: [HybridWebBridgeAccessRule(origin: .exact(app))],
+    plugins: [GreetingPlugin()]
+)
+defer { harness.close() }
+let reply = try await harness.callResult("greeting.hello", params: ["name": "Ada"],
+                                         from: .main(app), as: GreetingPlugin.Reply.self)
+// reply.text == "Hello, Ada"
+let recorded = try await harness.waitForEvent("greeting.changed")
+// recorded.event.data == ["name": "Ada"], recorded.wasDelivered == true
+```
+
+See <doc:TestingPlugins> for frames, the handshake, events and the other parts of the API.

@@ -76,6 +76,10 @@ jobs:
         run: |
           xcodebuild build -project Example/HybridWebDemo.xcodeproj -scheme HybridWebDemo \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Build example tests
+        run: |
+          xcodebuild build-for-testing -project Example/HybridWebDemo.xcodeproj -scheme HybridWebDemo \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet
       - name: Build documentation
         run: |
           xcodebuild docbuild -scheme HybridWebViewKit-Package \

@@ -144,6 +144,25 @@ public struct HybridWebBridgeResponse: Sendable, Equatable {
         Self(id: id, outcome: .failure(error))
     }
 
+    /// Parses the wire text of a reply; `nil` when it is not a reply envelope (events are not replies).
+    package static func decode(wireText: String) -> HybridWebBridgeResponse? {
+        // Outbound replies are size-limited, not depth-limited, so parse without a size cap.
+        guard
+            let value = try? HybridWebJSONValue.parse(wireText, maxBytes: Int.max, maxDepth: 128),
+            let id = value["id"]?.stringValue,
+            case .bool(let isOK)? = value["ok"]
+        else { return nil }
+        if isOK {
+            return .success(id: id, value["result"] ?? .null)
+        }
+        guard
+            let error = value["error"],
+            let code = error["code"]?.stringValue,
+            let message = error["message"]?.stringValue
+        else { return nil }
+        return .failure(id: id, HybridWebBridgeError(HybridWebBridgeErrorCode(rawValue: code), message: message, details: error["details"]))
+    }
+
     /// The wire representation.
     public var jsonValue: HybridWebJSONValue {
         switch outcome {

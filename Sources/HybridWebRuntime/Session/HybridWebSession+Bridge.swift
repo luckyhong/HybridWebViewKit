@@ -19,7 +19,13 @@ extension HybridWebSession {
     /// - Returns: Whether the event was handed to the page.
     @discardableResult
     public func emit(_ event: HybridWebBridgeEvent) -> Bool {
-        guard !isClosed, let message = bridgeKernel?.eventMessage(for: event) else { return false }
+        guard !isClosed else { return false }
+        let message = bridgeKernel?.eventMessage(for: event)
+        if let bridgeEventObserver {
+            bridgeEventObserver(event, message != nil)
+            return message != nil
+        }
+        guard let message else { return false }
         webView.callAsyncJavaScript(
             HybridWebBridgeScript.eventDelivery,
             arguments: ["message": message.text, "origin": message.origin.description],
@@ -46,7 +52,7 @@ extension HybridWebSession {
 
     /// The main frame shows a new document, or its process died: requests of the old document are
     /// cancelled and plugins reset their per-page state.
-    func bridgeDocumentDidChange() {
+    package func bridgeDocumentDidChange() {
         bridgeKernel?.mainFrameDidChangeDocument()
         for plugin in bridgePlugins {
             plugin.documentDidChange(in: self)

@@ -130,6 +130,14 @@ third-party content in ``HybridWebMode/browser``, which never injects the SDK.
 that completed the handshake with an origin whose rules grant the event's namespace. Event data travels as
 an argument value and is never spliced into script source.
 
+### Test harness
+
+`HybridWebBridgeTestHarness` (product `HybridWebBridgeTesting`) is for test targets. It operates only on
+the session it creates itself: no API accepts another session or injects a message into one. It does not
+skip access rules, the handshake or limits. The hook that lets it observe emitted events is `package`
+level, so app code cannot reach it, and the hook replaces delivery to a page, so the harness's session
+never runs script.
+
 ### Script isolation
 
 The SDK is added to documents of trusted origins only, and is re-evaluated after every redirect. Package

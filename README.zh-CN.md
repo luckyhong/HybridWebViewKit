@@ -77,6 +77,10 @@ targets: [
         // 可选的 SwiftUI 容器：
         .product(name: "HybridWebSwiftUI", package: "HybridWebViewKit"),
     ]),
+    // 插件单元测试（只加到测试 target）：
+    .testTarget(name: "MyAppTests", dependencies: [
+        .product(name: "HybridWebBridgeTesting", package: "HybridWebViewKit"),
+    ]),
 ]
 ```
 
@@ -86,6 +90,7 @@ targets: [
 | `HybridWebCapabilities` | 不需要隐私用途说明的内置桥插件 |
 | `HybridWebDeviceCapabilities` | 相机、相册、定位插件（需要在 Info.plist 中声明用途说明） |
 | `HybridWebSwiftUI` | 面向 SwiftUI 的 `HybridWebContainer` 与会话状态对象 |
+| `HybridWebBridgeTesting` | `HybridWebBridgeTestHarness`：不启动 web view 即可为桥插件写单元测试；只加到测试 target，1.0 之前可能调整 |
 
 ## 快速开始
 
@@ -305,6 +310,7 @@ graph TD
 | `HybridWebCapabilities` | 内置桥插件及其可替换的宿主服务。 |
 | `HybridWebDeviceCapabilities` | 需要隐私用途说明的插件。 |
 | `HybridWebSwiftUI` | `HybridWebContainer` 与会话状态对象；为 SwiftUI 包装 `HybridWebViewController`。 |
+| `HybridWebBridgeTesting` | `HybridWebBridgeTestHarness`：用真实消息驱动桥、不需要 web view，用于插件单元测试。 |
 
 分层由 target 依赖在编译期约束；编译器管不到的部分由 [`scripts/check_package.py`](scripts/check_package.py) 检查。
 

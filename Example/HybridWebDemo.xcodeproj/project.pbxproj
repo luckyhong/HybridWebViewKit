@@ -11,6 +11,8 @@
 		0D4D40B94264E92407B344CA /* BrowserDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD3378AB3E2CE88EB89172AC /* BrowserDemo.swift */; };
 		12B10CEDB2BD44FA9AC1363F /* HybridWebSwiftUI in Frameworks */ = {isa = PBXBuildFile; productRef = C8E0774C0620868A64803784 /* HybridWebSwiftUI */; };
 		1F6E655C136B1FF783661B32 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFFFB8811D2BBA7F5241CB2E /* SceneDelegate.swift */; };
+		28755CE78CE3A3139FD0BCF1 /* GreetingPluginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B9C03E8877B6BBD72037A7F /* GreetingPluginTests.swift */; };
+		41CC0832046EAB6C55FE34F3 /* HybridWebBridgeTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 193F38EF06576BFA775F0ECF /* HybridWebBridgeTesting */; };
 		453CBE8C05DAA072307B2550 /* DemoListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E55F5EA599EBCC0BFB6B9B2 /* DemoListViewController.swift */; };
 		4CEDC608A1E96DA56FD3975F /* ExternalSignInDemoViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28674CF55F7BB601DEACACD7 /* ExternalSignInDemoViewController.swift */; };
 		5136D65D38988103ABFE274A /* external-sign-in.html in Resources */ = {isa = PBXBuildFile; fileRef = A8C89180713129EDCE65E8F6 /* external-sign-in.html */; };
@@ -21,6 +23,7 @@
 		70E9557E7E85209A535E680C /* NavigationPolicyDemoViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB9AE3055574142D048B1886 /* NavigationPolicyDemoViewController.swift */; };
 		78F0BDA3BE67E1BE5FA4D62D /* HybridWebCapabilities in Frameworks */ = {isa = PBXBuildFile; productRef = A1D59265D3B53AD5FDA67DF9 /* HybridWebCapabilities */; };
 		7EE47E41BED33A6E66E16F2B /* popup-window.html in Resources */ = {isa = PBXBuildFile; fileRef = EFAD37074810D96185E7FFB1 /* popup-window.html */; };
+		95218524789B2B158BEAD076 /* HybridWebViewKit in Frameworks */ = {isa = PBXBuildFile; productRef = D1DAF97C50871C3D44454713 /* HybridWebViewKit */; };
 		9BD30983B923AA416772B46F /* HybridDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86C193CC2A243C285E9F29AE /* HybridDemo.swift */; };
 		AD07817CA639A2005C9DCAF3 /* PopupDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B9EEEEDA037B28F09DC908 /* PopupDemo.swift */; };
 		AEF84B8E20B4746F76004A09 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3F81F39B0701038053C3FE4 /* AppDelegate.swift */; };
@@ -30,6 +33,16 @@
 		F375D9029D1F505B7A737194 /* swiftui-container.html in Resources */ = {isa = PBXBuildFile; fileRef = 05832AF8211CA9FEF53265A0 /* swiftui-container.html */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		04D1CB83B81C1C3BB4E1EE14 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6A26101FF33621FDF63D362F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 658EACCBCBAD51AEE237F6E6;
+			remoteInfo = HybridWebDemo;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		05832AF8211CA9FEF53265A0 /* swiftui-container.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "swiftui-container.html"; sourceTree = "<group>"; };
 		073A9CE8D8A928E7BEAF1C4A /* DemoEventLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoEventLog.swift; sourceTree = "<group>"; };
@@ -38,8 +51,10 @@
 		3E55F5EA599EBCC0BFB6B9B2 /* DemoListViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoListViewController.swift; sourceTree = "<group>"; };
 		47DF4261953B74708E8D3D5E /* hybrid.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = hybrid.html; sourceTree = "<group>"; };
 		56D013E812EA2B3F4484458E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		6B9C03E8877B6BBD72037A7F /* GreetingPluginTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GreetingPluginTests.swift; sourceTree = "<group>"; };
 		86C193CC2A243C285E9F29AE /* HybridDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HybridDemo.swift; sourceTree = "<group>"; };
 		86F21BA1F97E8CA50D758376 /* HybridWebViewKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HybridWebViewKit; path = ..; sourceTree = SOURCE_ROOT; };
+		9ACDCB19ABA6F0E126A12AEC /* HybridWebDemoTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HybridWebDemoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A4B9EEEEDA037B28F09DC908 /* PopupDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopupDemo.swift; sourceTree = "<group>"; };
 		A7B4393E9714A276FC164627 /* navigation.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = navigation.html; sourceTree = "<group>"; };
 		A8C89180713129EDCE65E8F6 /* external-sign-in.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "external-sign-in.html"; sourceTree = "<group>"; };
@@ -65,6 +80,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		47E5FE5CEA73F73792B03C85 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				95218524789B2B158BEAD076 /* HybridWebViewKit in Frameworks */,
+				41CC0832046EAB6C55FE34F3 /* HybridWebBridgeTesting in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -72,6 +96,7 @@
 			isa = PBXGroup;
 			children = (
 				C9B5172CFB15A7E58EBC3B60 /* HybridWebDemo */,
+				9C08103CA5EA82ACA2A027EC /* HybridWebDemoTests */,
 				3AE79C87DF861BFCAD6765E9 /* Packages */,
 				C262C34BD404D597A8D6959C /* Products */,
 			);
@@ -91,6 +116,14 @@
 				073A9CE8D8A928E7BEAF1C4A /* DemoEventLog.swift */,
 			);
 			path = Support;
+			sourceTree = "<group>";
+		};
+		9C08103CA5EA82ACA2A027EC /* HybridWebDemoTests */ = {
+			isa = PBXGroup;
+			children = (
+				6B9C03E8877B6BBD72037A7F /* GreetingPluginTests.swift */,
+			);
+			path = HybridWebDemoTests;
 			sourceTree = "<group>";
 		};
 		AB5518BD0FCE4D6ED84F0FC4 /* Resources */ = {
@@ -126,6 +159,7 @@
 			isa = PBXGroup;
 			children = (
 				C967F1687DCB759B74D0C1C3 /* HybridWebDemo.app */,
+				9ACDCB19ABA6F0E126A12AEC /* HybridWebDemoTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -176,6 +210,27 @@
 			productReference = C967F1687DCB759B74D0C1C3 /* HybridWebDemo.app */;
 			productType = "com.apple.product-type.application";
 		};
+		727AFBD57845714FFD540D40 /* HybridWebDemoTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 483C963F2B8034A44C402D63 /* Build configuration list for PBXNativeTarget "HybridWebDemoTests" */;
+			buildPhases = (
+				C7E4B7D7A27D1C7358FB8686 /* Sources */,
+				47E5FE5CEA73F73792B03C85 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				23785215D8D0C7359451F985 /* PBXTargetDependency */,
+			);
+			name = HybridWebDemoTests;
+			packageProductDependencies = (
+				D1DAF97C50871C3D44454713 /* HybridWebViewKit */,
+				193F38EF06576BFA775F0ECF /* HybridWebBridgeTesting */,
+			);
+			productName = HybridWebDemoTests;
+			productReference = 9ACDCB19ABA6F0E126A12AEC /* HybridWebDemoTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -186,6 +241,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					658EACCBCBAD51AEE237F6E6 = {
+						ProvisioningStyle = Automatic;
+					};
+					727AFBD57845714FFD540D40 = {
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -208,6 +266,7 @@
 			projectRoot = "";
 			targets = (
 				658EACCBCBAD51AEE237F6E6 /* HybridWebDemo */,
+				727AFBD57845714FFD540D40 /* HybridWebDemoTests */,
 			);
 		};
 /* End PBXProject section */
@@ -248,7 +307,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C7E4B7D7A27D1C7358FB8686 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				28755CE78CE3A3139FD0BCF1 /* GreetingPluginTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		23785215D8D0C7359451F985 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 658EACCBCBAD51AEE237F6E6 /* HybridWebDemo */;
+			targetProxy = 04D1CB83B81C1C3BB4E1EE14 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		27E112B521DF60C806096D88 /* Debug */ = {
@@ -326,6 +401,25 @@
 			};
 			name = Release;
 		};
+		CA163037EA63029F7094442D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.HybridWebDemoTests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HybridWebDemo.app/HybridWebDemo";
+			};
+			name = Debug;
+		};
 		D1445DE8E59BC7D3C4187C9A /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -342,6 +436,25 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		F8B8F754708DBB88DC6D1B24 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.HybridWebDemoTests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HybridWebDemo.app/HybridWebDemo";
 			};
 			name = Release;
 		};
@@ -411,6 +524,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		483C963F2B8034A44C402D63 /* Build configuration list for PBXNativeTarget "HybridWebDemoTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA163037EA63029F7094442D /* Debug */,
+				F8B8F754708DBB88DC6D1B24 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		52D9C89168B6EF8A2FD73B10 /* Build configuration list for PBXProject "HybridWebDemo" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -439,6 +561,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		193F38EF06576BFA775F0ECF /* HybridWebBridgeTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HybridWebBridgeTesting;
+		};
 		4D86C913B350532F29DDEAB7 /* HybridWebViewKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HybridWebViewKit;
@@ -450,6 +576,10 @@
 		C8E0774C0620868A64803784 /* HybridWebSwiftUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HybridWebSwiftUI;
+		};
+		D1DAF97C50871C3D44454713 /* HybridWebViewKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HybridWebViewKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

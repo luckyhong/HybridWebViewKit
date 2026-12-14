@@ -1,4 +1,5 @@
 import Combine
+import HybridWebBridgeTesting
 import HybridWebCapabilities
 import HybridWebCore
 import HybridWebRuntime
@@ -30,10 +31,30 @@ final class HybridWebNavigationPluginTests: CapabilitiesTestCase {
         XCTAssertEqual(tooLong, .invalidParams)
     }
 
+    // MARK: - Through the bridge test harness
+
+    private var harnesses: [HybridWebBridgeTestHarness] = []
+
+    override func tearDown() async throws {
+        harnesses.forEach { $0.close() }
+        harnesses.removeAll()
+        try await super.tearDown()
+    }
+
+    private func makeHarness(with plugin: HybridWebNavigationPlugin) throws -> HybridWebBridgeTestHarness {
+        let harness = try HybridWebBridgeTestHarness(
+            accessRules: [HybridWebBridgeAccessRule(origin: .exact(appOrigin))],
+            plugins: [plugin]
+        )
+        harnesses.append(harness)
+        return harness
+    }
+
     func testSetButtonsValidatesAndShowsButtons() async throws {
-        _ = try makeSession(plugins: [plugin])
+        let harness = try makeHarness(with: plugin)
         let buttons: HybridWebJSONValue = ["buttons": [["id": "share", "systemImage": "square.and.arrow.up"], ["id": "more", "title": "More"]]]
-        _ = try await value(plugin, "setButtons", buttons)
+        let accepted = await harness.call("navigation.setButtons", params: buttons, from: .main(appOrigin))
+        XCTAssertNil(accepted.error)
         XCTAssertEqual(host.buttons.map(\.id), ["share", "more"])
 
         let cases: [HybridWebJSONValue] = [
@@ -44,35 +65,52 @@ final class HybridWebNavigationPluginTests: CapabilitiesTestCase {
             ["buttons": [["id": "a", "title": "Seventeen chars!!"]]],
         ]
         for params in cases {
-            let code = await errorCode(plugin, "setButtons", params)
-            XCTAssertEqual(code, .invalidParams, "\(params)")
+            let rejected = await harness.call("navigation.setButtons", params: params, from: .main(appOrigin))
+            XCTAssertEqual(rejected.errorCode, .invalidParams, "\(params)")
         }
         XCTAssertEqual(host.buttons.map(\.id), ["share", "more"], "Rejected calls leave the buttons alone")
-        _ = try await value(plugin, "setButtons", ["buttons": []])
+        let cleared = await harness.call("navigation.setButtons", params: ["buttons": []], from: .main(appOrigin))
+        XCTAssertNil(cleared.error)
         XCTAssertTrue(host.buttons.isEmpty)
     }
 
-    func testButtonsAndInterceptionNeedAHost() async {
-        let bare = HybridWebNavigationPlugin()
-        let buttons = await errorCode(bare, "setButtons", ["buttons": []])
-        XCTAssertEqual(buttons, .unsupported)
-        let interception = await errorCode(bare, "setBackInterception", ["enabled": true])
-        XCTAssertEqual(interception, .unsupported)
+    func testButtonsAndInterceptionNeedAHost() async throws {
+        let harness = try makeHarness(with: HybridWebNavigationPlugin())
+        let buttons = await harness.call("navigation.setButtons", params: ["buttons": []], from: .main(appOrigin))
+        XCTAssertEqual(buttons.errorCode, .unsupported)
+        let interception = await harness.call("navigation.setBackInterception", params: ["enabled": true], from: .main(appOrigin))
+        XCTAssertEqual(interception.errorCode, .unsupported)
     }
 
     func testPageStateIsClearedWhenTheDocumentChanges() async throws {
-        // A terminated content process counts as a document change; no reload, the page is never loaded.
-        let session = try makeSession(plugins: [plugin]) { $0.recovery.reloadsAutomatically = false }
-        _ = try await value(plugin, "setButtons", ["buttons": [["id": "a", "title": "A"]]])
-        _ = try await value(plugin, "setBackInterception", ["enabled": true])
+        let harness = try makeHarness(with: plugin)
+        let buttons = await harness.call("navigation.setButtons", params: ["buttons": [["id": "a", "title": "A"]]], from: .main(appOrigin))
+        XCTAssertNil(buttons.error)
+        let interception = await harness.call("navigation.setBackInterception", params: ["enabled": true], from: .main(appOrigin))
+        XCTAssertNil(interception.error)
         XCTAssertNotNil(host.backInterception)
-        session.contentProcessDidTerminate()
+        harness.simulateDocumentChange()
         XCTAssertTrue(host.buttons.isEmpty)
         XCTAssertNil(host.backInterception)
 
-        _ = try await value(plugin, "setBackInterception", ["enabled": true])
-        _ = try await value(plugin, "setBackInterception", ["enabled": false])
+        _ = await harness.call("navigation.setBackInterception", params: ["enabled": true], from: .main(appOrigin))
+        _ = await harness.call("navigation.setBackInterception", params: ["enabled": false], from: .main(appOrigin))
         XCTAssertNil(host.backInterception)
+    }
+
+    func testTappedButtonsAndBackRequestsReachThePageAsEvents() async throws {
+        let harness = try makeHarness(with: plugin)
+        _ = await harness.call("navigation.setButtons", params: ["buttons": [["id": "share", "title": "Share"]]], from: .main(appOrigin))
+        _ = await harness.call("navigation.setBackInterception", params: ["enabled": true], from: .main(appOrigin))
+
+        host.onTap?("share")
+        let tapped = try await harness.waitForEvent("navigation.buttonTapped")
+        XCTAssertEqual(tapped.event.data, ["id": "share"])
+        XCTAssertTrue(tapped.wasDelivered)
+        host.backInterception?()
+        let back = try await harness.waitForEvent("navigation.backRequested")
+        XCTAssertEqual(back.event.data, .null)
+        XCTAssertEqual(harness.emittedEvents.map(\.wasDelivered), [true, true])
     }
 
     func testCloseAsksTheHostToClose() async throws {

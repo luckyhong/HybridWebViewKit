@@ -2,10 +2,15 @@ import Foundation
 import HybridWebCore
 
 /// A frame as WebKit reports it when it posts a bridge message.
-struct HybridWebBridgeFrame: Hashable {
+package struct HybridWebBridgeFrame: Hashable {
     /// `nil` for opaque origins such as sandboxed frames.
     var origin: HybridWebOrigin?
     var isMainFrame: Bool
+
+    package init(origin: HybridWebOrigin?, isMainFrame: Bool) {
+        self.origin = origin
+        self.isMainFrame = isMainFrame
+    }
 }
 
 /// The transport-independent core of the bridge: validation, authorization, handshake, limits,
@@ -14,8 +19,8 @@ struct HybridWebBridgeFrame: Hashable {
 /// Every inbound message is answered exactly once through the `reply` closure it came with.
 /// The kernel knows nothing about WebKit, so it can be tested without a web view.
 @MainActor
-final class HybridWebBridgeKernel {
-    typealias Reply = @MainActor (String) -> Void
+package final class HybridWebBridgeKernel {
+    package typealias Reply = @MainActor (String) -> Void
 
     let configuration: HybridWebBridgeConfiguration
     weak var session: HybridWebSession?
@@ -44,8 +49,13 @@ final class HybridWebBridgeKernel {
     }
 
     /// Requests that have not been answered yet.
-    var pendingRequestCount: Int {
+    package var pendingRequestCount: Int {
         pending.count
+    }
+
+    /// Whether `frame` completed the handshake for the current main-frame document.
+    package func hasCompletedHandshake(_ frame: HybridWebBridgeFrame) -> Bool {
+        handshakes[frame] != nil
     }
 
     /// The protocol version the main frame negotiated, when it completed the handshake.
@@ -56,7 +66,7 @@ final class HybridWebBridgeKernel {
     // MARK: - Inbound
 
     /// Handles a message posted by a frame. `body` must be the JSON text produced by the SDK.
-    func receive(_ body: Any, from frame: HybridWebBridgeFrame, reply: @escaping Reply) {
+    package func receive(_ body: Any, from frame: HybridWebBridgeFrame, reply: @escaping Reply) {
         let guardedReply = ReplyGuard(reply, maxBytes: configuration.limits.maxMessageBytes)
         guard !isClosed else {
             guardedReply.send(.failure(id: "", HybridWebBridgeError(.cancelled, message: "Session closed")))
