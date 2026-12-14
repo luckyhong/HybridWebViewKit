@@ -141,8 +141,10 @@ final class DemoLocalServer {
                         pending.resume(with: .success(()))
                     case .failed(let error):
                         pending.resume(with: .failure(DemoError.serverUnavailable("\(error)")))
+                        self?.listenerDidStop(listener)
                     case .cancelled:
                         pending.resume(with: .failure(DemoError.serverUnavailable("cancelled")))
+                        self?.listenerDidStop(listener)
                     default:
                         break
                     }
@@ -150,6 +152,16 @@ final class DemoLocalServer {
             }
             listener.start(queue: .main)
         }
+    }
+
+    /// Forgets a listener that failed or was cancelled, also long after it was ready (for example when the
+    /// system reclaims the socket of a suspended app), so that the next `start()` listens again.
+    private func listenerDidStop(_ stopped: NWListener) {
+        guard listener === stopped else { return }
+        stopped.cancel()
+        listener = nil
+        startTask = nil
+        port = 0
     }
 
     /// Resumes the start continuation exactly once.
