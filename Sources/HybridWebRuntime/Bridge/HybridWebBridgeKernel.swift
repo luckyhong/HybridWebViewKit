@@ -53,6 +53,11 @@ package final class HybridWebBridgeKernel {
         pending.count
     }
 
+    /// Whether `frame` completed the handshake for the current main-frame document.
+    package func hasCompletedHandshake(_ frame: HybridWebBridgeFrame) -> Bool {
+        handshakes[frame] != nil
+    }
+
     /// The protocol version the main frame negotiated, when it completed the handshake.
     var mainFrameProtocolVersion: HybridWebBridgeProtocolVersion? {
         handshakes.first { $0.key.isMainFrame }?.value

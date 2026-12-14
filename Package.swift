@@ -14,6 +14,8 @@ let package = Package(
         .library(name: "HybridWebDeviceCapabilities", targets: ["HybridWebDeviceCapabilities"]),
         // SwiftUI container around the UIKit web view controller. Opt-in.
         .library(name: "HybridWebSwiftUI", targets: ["HybridWebSwiftUI"]),
+        // Drives the bridge of a session that is never loaded, for plugin unit tests. Link from test targets only.
+        .library(name: "HybridWebBridgeTesting", targets: ["HybridWebBridgeTesting"]),
     ],
     targets: [
         .target(name: "HybridWebCore"),
@@ -36,6 +38,7 @@ let package = Package(
             dependencies: ["HybridWebCore", "HybridWebRuntime", "HybridWebCapabilities"]
         ),
         .target(name: "HybridWebSwiftUI", dependencies: ["HybridWebCore", "HybridWebRuntime", "HybridWebUI"]),
+        .target(name: "HybridWebBridgeTesting", dependencies: ["HybridWebCore", "HybridWebRuntime"]),
         .target(
             name: "HybridWebTestSupport",
             dependencies: ["HybridWebCore", "HybridWebRuntime"],
@@ -50,6 +53,10 @@ let package = Package(
         .testTarget(name: "HybridWebRuntimeTests", dependencies: ["HybridWebRuntime", "HybridWebTestSupport"]),
         .testTarget(name: "HybridWebUITests", dependencies: ["HybridWebUI", "HybridWebTestSupport"]),
         .testTarget(name: "HybridWebSwiftUITests", dependencies: ["HybridWebSwiftUI", "HybridWebTestSupport"]),
+        .testTarget(
+            name: "HybridWebBridgeTestingTests",
+            dependencies: ["HybridWebBridgeTesting", "HybridWebCore", "HybridWebRuntime", "HybridWebTestSupport"]
+        ),
         .testTarget(
             name: "HybridWebCapabilitiesTests",
             dependencies: ["HybridWebCapabilities", "HybridWebDeviceCapabilities", "HybridWebTestSupport"]
