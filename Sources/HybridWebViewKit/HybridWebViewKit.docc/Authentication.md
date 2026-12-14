@@ -253,43 +253,57 @@ self.authenticator = authenticator // The session holds its route handler weakly
 ```
 
 - **Wiring.** Add `navigationPolicy` to the host policies and make the authenticator the session's route
-  handler. Pass the route handler you had before as `fallbackRouteHandler`: it receives every URL that
-  matches no rule, including routes the page requests through the router plugin. The session holds its
+  handler. Every URL routed to the authenticator is checked against the rules, including routes the page
+  requests through the router plugin, so a matching bridge route is handed off as well. Pass the route
+  handler you had before as `fallbackRouteHandler`: it receives every URL that matches no rule. The session holds its
   route handler weakly and the authenticator holds the fallback weakly, so keep a strong reference to the
   authenticator. One authenticator can serve several sessions.
 - **Matching.** `hosts(_:pathPrefix:callback:prefersEphemeralSession:)` matches only `https` URLs whose
   host is one of the given hosts exactly (case-insensitive, no subdomains, port ignored) and whose path,
   compared after percent-decoding, equals the prefix or continues below it at a `/` (`/oauth` matches
   `/oauth/authorize` but not `/oauthx`). Write your own test with
-  `HybridWebExternalAuthenticationRule.init(callback:prefersEphemeralSession:matches:)`. Only main-frame
-  navigations and new-window requests are matched, never subframes.
+  `HybridWebExternalAuthenticationRule.init(callback:prefersEphemeralSession:matches:)`. The navigation
+  policy routes only `GET` main-frame navigations and new-window requests, never subframes; other methods
+  continue through the remaining rules.
 - **Results.** With a `completion`, it receives every result (`HybridWebExternalAuthenticationResult`:
   `.callback(URL)`, `.cancelled` or `.failed(String)`) with the session, and the authenticator loads
   nothing. Without one, a callback URL is loaded in the session when the session may show it: in hybrid
-  mode when its origin is trusted, in browser mode when it is `http` or `https`; any other callback is
-  dropped and recorded as ``HybridWebExternalAuthenticationEvent/callbackDropped``. A custom-scheme
-  callback is therefore always dropped by the default handling, so with such callbacks provide a
-  `completion`: exchange the code natively, then load a trusted URL or pass the result to the page.
+  mode when its origin is trusted, in browser mode when it is `http` or `https`. A callback that matches
+  one of the rules is never loaded, because loading it would hand it off again; choose a callback URL that
+  matches no rule. Every other callback is dropped and recorded as
+  ``HybridWebExternalAuthenticationEvent/callbackDropped``. A custom-scheme callback is therefore dropped
+  unless its origin is a trusted one, such as the trusted virtual host of the session itself. With other
+  custom-scheme callbacks, provide a `completion`: exchange the code natively, then load a trusted URL or
+  pass the result to the page.
 - **One at a time.** The system shows one sign-in at a time. A second hand-off while one is running is
   refused (the route returns `false`) and recorded as ``HybridWebExternalAuthenticationEvent/busy``.
 - **Popups.** A popup's routed first navigation ends the popup, for example when a page opens an empty
   window and then sends it to the provider. Such a hand-off belongs to the popup's opener: the opener's
   window presents the sheet, the opener's closing cancels it, and the default handling and `completion`
-  use the opener. Once the opener is gone, the popup owns the hand-off, which then ends with it.
+  use the opener. The same holds when a popup that already shows a page is sent to the provider later:
+  that popup is not ended and stays on screen, and the callback loads in the opener, not in the popup.
+  Once the opener is gone, the popup owns the hand-off; a popup ended by its routed first navigation then
+  takes the hand-off with it.
 - **Closing.** When the session that owns the hand-off closes, the system's sheet is cancelled, and
   neither `completion` nor the default handling runs. Each hand-off delivers its result at most once.
 - **Diagnostics.** ``HybridWebEvent/externalAuthentication(_:)`` records when a sign-in starts, is busy,
-  is cancelled, fails or has its callback dropped.
+  receives its callback (``HybridWebExternalAuthenticationEvent/callbackReceived``, without the URL), is
+  cancelled, fails or has its callback dropped.
 
 #### What can be handed off
 
 - **Redirect-style sign-in only.** The page sends its main frame or a new window to the provider, and the
   provider redirects to the callback URL. The authenticator does not rewrite URLs, so the web side must
   cooperate: inside the app, the page has to use the rule's callback as its `redirect_uri`.
+- **`GET` only.** The hand-off carries only the URL. A flow that posts a form to the provider, such as a
+  SAML POST binding, cannot be handed off; the `POST` continues through the remaining navigation rules.
 - **Callbacks.** A `.customScheme` callback works on iOS 15 and later. An `.https(host:path:)` callback
   needs iOS 17.4 or later (creating such a rule earlier throws
   `HybridWebExternalAuthenticationError.httpsCallbackUnavailable`), and the app must list the callback's
-  host as a `webcredentials` associated domain.
+  host as a `webcredentials` associated domain. A malformed callback throws
+  `HybridWebExternalAuthenticationError.invalidCallback`: a custom scheme must be a valid URL scheme (an
+  ASCII letter followed by letters, digits, `+`, `-` or `.`), an `https` host a bare host name without
+  scheme, port or slash, and an `https` path must start with `/`.
 - **Not `postMessage` flows.** A provider that opens a popup and reports back through
   `window.opener.postMessage` cannot be handed off, because the system's sheet cannot post messages to the
   page. Show such flows as popups with ``HybridWebNewWindowBehavior/popup`` instead. If the provider refuses

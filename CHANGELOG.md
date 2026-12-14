@@ -83,20 +83,28 @@ All notable changes to this package are documented here. The project follows
   and a Popup windows demo.
 - External sign-in in `HybridWebCapabilities`: `HybridWebExternalAuthenticator` hands identity-provider
   pages that refuse embedded web views to `ASWebAuthenticationSession`. Add its `navigationPolicy` to the
-  host policies and make it the session's `routeHandler` (both held weakly; URLs that match no rule go to
-  `fallbackRouteHandler`). `HybridWebExternalAuthenticationRule` describes a provider: `hosts(_:pathPrefix:callback:prefersEphemeralSession:)`
-  matches `https` URLs on exact hosts (case-insensitive, port ignored) whose percent-decoded path equals the
-  prefix or continues below it at a `/`, or pass your own `matches` closure; only main-frame navigations and
-  new-window requests are routed. Callbacks are a custom scheme, or an `https` host and path on iOS 17.4 and
-  later (`HybridWebExternalAuthenticationError.httpsCallbackUnavailable` earlier, `.emptyCallbackScheme`
-  for an empty scheme). Results (`HybridWebExternalAuthenticationResult`: `.callback`, `.cancelled`,
-  `.failed`) go to the optional `completion`; without one, a callback the session may show (a trusted origin
-  in hybrid mode, `http` or `https` in browser mode) is loaded and any other is dropped. One sign-in runs
-  at a time. A hand-off started by a popup's navigation belongs to the popup's opener. Closing the owning
-  session cancels the sign-in without delivering a result. Diagnostics: `HybridWebEvent.externalAuthentication(_:)`
-  with `HybridWebExternalAuthenticationEvent`. Only redirect-style sign-in can be handed off; flows that
-  report through `window.opener.postMessage` need `.popup`. `scripts/check_package.py` allows
-  `AuthenticationServices`.
+  host policies and make it the session's `routeHandler`; URLs that match no rule, including bridge routes,
+  go to `fallbackRouteHandler`. The session holds its route handler weakly and the authenticator holds its
+  fallback route handler weakly, so keep a strong reference to the authenticator.
+  `HybridWebExternalAuthenticationRule` describes a provider:
+  `hosts(_:pathPrefix:callback:prefersEphemeralSession:)` matches `https` URLs on exact hosts
+  (case-insensitive, port ignored) whose percent-decoded path equals the prefix or continues below it at a
+  `/`, or pass your own `matches` closure; the navigation policy routes only `GET` main-frame navigations
+  and new-window requests (a `POST`, such as a SAML POST binding, cannot be handed off and continues through
+  the remaining rules), while bridge routes that match a rule are handed off too. Callbacks are a custom
+  scheme, or an `https` host and path on iOS 17.4 and later
+  (`HybridWebExternalAuthenticationError.httpsCallbackUnavailable` earlier, `.emptyCallbackScheme` for an
+  empty scheme, `.invalidCallback` for a scheme that is not a valid URL scheme or an `https` host that is
+  not a bare host name or path that does not start with `/`). Results
+  (`HybridWebExternalAuthenticationResult`: `.callback`, `.cancelled`, `.failed`) go to the optional
+  `completion`; without one, a callback the session may show (a trusted origin in hybrid mode, `http` or
+  `https` in browser mode) is loaded unless it matches a rule, and any other is dropped. One sign-in runs at
+  a time. A hand-off started by a popup's navigation belongs to the popup's opener; a popup routed after its
+  first page stays open, and the callback loads in the opener. Closing the owning session cancels the
+  sign-in without delivering a result. Diagnostics: `HybridWebEvent.externalAuthentication(_:)` with
+  `HybridWebExternalAuthenticationEvent` (`.started`, `.busy`, `.callbackReceived`, `.callbackDropped`,
+  `.cancelled`, `.failed`). Only redirect-style sign-in can be handed off; flows that report through
+  `window.opener.postMessage` need `.popup`. `scripts/check_package.py` allows `AuthenticationServices`.
 - Documentation and Example: an External sign-in section in the Authentication Challenges article, and an
   External sign-in demo with a placeholder provider.
 
