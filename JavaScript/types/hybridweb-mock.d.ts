@@ -45,6 +45,20 @@ export interface HybridWebMockController {
    * The SDK shakes hands as it loads: a method registered afterwards can be called but is not listed by
    * `HybridWeb.ready()` or `has()` until the page shakes hands again (after `simulateNavigation()`, at the page's
    * next call). Register everything before the SDK loads.
+   *
+   * This overload takes methods without declared types (for example a host plugin you did not add to
+   * `HybridWebMethodMap`).
+   */
+  handle<Result = unknown, M extends string = string>(
+    method: M & HybridWebUndeclared<M, HybridWebMethodMap>,
+    handler: (params: unknown, context: HybridWebMockContext) => Result | Promise<Result>,
+    options?: { latency?: number }
+  ): this;
+  /**
+   * The same for a method declared in `HybridWebMethodMap`: the handler's parameters and result are typed.
+   * Declared names are rejected by the loose overload above unless you pass an explicit `Result`
+   * (`handle<Result>('app.getInfo', …)`), so a wrong result shape is an error rather than silently accepted.
+   * This overload comes last so that the compiler reports a wrong handler against it.
    */
   handle<M extends keyof HybridWebMethodMap>(
     method: M,
@@ -52,16 +66,6 @@ export interface HybridWebMockController {
       params: HybridWebMethodMap[M]['params'],
       context: HybridWebMockContext
     ) => HybridWebMethodMap[M]['result'] | Promise<HybridWebMethodMap[M]['result']>,
-    options?: { latency?: number }
-  ): this;
-  /**
-   * The same for a method without declared types (for example a host plugin you did not add to
-   * `HybridWebMethodMap`). Declared names go through the typed overload above, so a wrong result shape for
-   * them is an error rather than silently accepted here.
-   */
-  handle<M extends string>(
-    method: M & HybridWebUndeclared<M, HybridWebMethodMap>,
-    handler: HybridWebMockHandler,
     options?: { latency?: number }
   ): this;
   /**

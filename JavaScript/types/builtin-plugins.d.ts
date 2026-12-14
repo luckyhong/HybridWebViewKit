@@ -35,13 +35,21 @@ export interface HybridWebSafeArea {
 }
 
 /** A button added to the navigation bar by `navigation.setButtons`; needs a `title` or a `systemImage`. */
-export interface HybridWebNavigationButton {
-  /** 1 to 32 ASCII letters, digits, `_` or `-`; unique among the buttons. */
-  id: string;
-  title?: string;
-  /** An SF Symbols name. */
-  systemImage?: string;
-}
+export type HybridWebNavigationButton =
+  | {
+      /** 1 to 32 ASCII letters, digits, `_` or `-`; unique among the buttons. */
+      id: string;
+      title: string;
+      /** An SF Symbols name. */
+      systemImage?: string;
+    }
+  | {
+      /** 1 to 32 ASCII letters, digits, `_` or `-`; unique among the buttons. */
+      id: string;
+      title?: string;
+      /** An SF Symbols name. */
+      systemImage: string;
+    };
 
 declare global {
   /** Method name (`namespace.method`) to parameters and result. Hosts may add their own plugins by merging. */

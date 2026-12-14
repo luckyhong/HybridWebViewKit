@@ -29,13 +29,19 @@ export type HybridWebErrorCode =
   | 'internal_error'
   | (string & {});
 
-/** A failed call. Branch on `code`; `message` is meant for developers. */
-export declare class HybridWebError extends Error {
+/**
+ * A failed call. Branch on `code`; `message` is meant for developers.
+ *
+ * The package exports this as a type only: the SDK file has no module exports, so the class exists at
+ * runtime only as `HybridWeb.HybridWebError`. Use `error instanceof HybridWeb.HybridWebError`.
+ */
+declare class HybridWebError extends Error {
   readonly name: 'HybridWebError';
   readonly code: HybridWebErrorCode;
   readonly details?: unknown;
   constructor(code: HybridWebErrorCode, message?: string, details?: unknown);
 }
+export type { HybridWebError };
 
 /** What the app offers to this frame, as negotiated by the handshake. */
 export interface HybridWebSessionInfo {
@@ -65,8 +71,14 @@ export type HybridWebCallArgs<
     ? [params?: P, options?: HybridWebCallOptions]
     : [params: P, options?: HybridWebCallOptions];
 
-/** `unknown` unless `Name` is a key of `Map`; `never` for those, which makes `Name & HybridWebUndeclared<…>` reject them. */
-export type HybridWebUndeclared<Name extends string, Map> = [Name] extends [keyof Map] ? never : unknown;
+/**
+ * `unknown` unless `Name` is a key of `Map`. For those it is a brand that no string satisfies, so
+ * `Name & HybridWebUndeclared<…>` rejects declared names in the loose overloads. The brand's member name is
+ * what the compiler shows when a declared method is called with arguments its declaration does not accept.
+ */
+export type HybridWebUndeclared<Name extends string, Map> = [Name] extends [keyof Map]
+  ? { readonly 'declared name: pass the arguments its declaration requires': never }
+  : unknown;
 
 export interface HybridWebAPI {
   /** Version of this SDK. */
@@ -75,20 +87,23 @@ export interface HybridWebAPI {
   readonly isAvailable: boolean;
   /** Completes the handshake once. Rejects with `unsupported` outside the app. */
   ready(): Promise<HybridWebSessionInfo>;
-  /** Calls a method declared in `HybridWebMethodMap`; parameters and result are typed. */
-  call<M extends keyof HybridWebMethodMap>(method: M, ...args: HybridWebCallArgs<M>): Promise<HybridWebMethodMap[M]['result']>;
   /**
    * Calls `namespace.method` with JSON-serializable parameters; for methods without declared types. Names
    * declared in `HybridWebMethodMap` are rejected here (unless you pass an explicit `Result`), so wrong
    * parameters for a declared method are reported instead of falling through to this loose overload.
    */
   call<Result = unknown, M extends string = string>(method: M & HybridWebUndeclared<M, HybridWebMethodMap>, params?: unknown, options?: HybridWebCallOptions): Promise<Result>;
+  /**
+   * Calls a method declared in `HybridWebMethodMap`; parameters and result are typed. This overload comes
+   * last so that the compiler reports a wrong argument against it.
+   */
+  call<M extends keyof HybridWebMethodMap>(method: M, ...args: HybridWebCallArgs<M>): Promise<HybridWebMethodMap[M]['result']>;
   /** Whether the app offers `method`; `false` until `ready()` resolved. */
   has(method: keyof HybridWebMethodMap | (string & {})): boolean;
-  /** Subscribes to an event declared in `HybridWebEventMap`; returns a function that unsubscribes. */
-  on<E extends keyof HybridWebEventMap>(event: E, listener: (data: HybridWebEventMap[E]) => void): () => void;
   /** Subscribes to `namespace.event`; for events without declared types (declared names are rejected, as for `call`). */
   on<Data = unknown, E extends string = string>(event: E & HybridWebUndeclared<E, HybridWebEventMap>, listener: (data: Data) => void): () => void;
+  /** Subscribes to an event declared in `HybridWebEventMap`; returns a function that unsubscribes. */
+  on<E extends keyof HybridWebEventMap>(event: E, listener: (data: HybridWebEventMap[E]) => void): () => void;
   /** Removes a listener added with `on`. */
   off(event: string, listener: (data: never) => void): void;
   readonly HybridWebError: typeof HybridWebError;

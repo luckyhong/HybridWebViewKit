@@ -1,5 +1,7 @@
 // Type tests for HybridWeb.call / on / has. Compiled with `tsc`; `@ts-expect-error` lines must fail to compile.
-import type { HybridWebMethodMap, HybridWebEventMap } from '../types/hybridweb.js';
+import type { HybridWebMethodMap, HybridWebEventMap, HybridWebError } from '../types/hybridweb.js';
+// A value import of the error class compiles only as a type: using it as a value is an error (see `errors`).
+import { HybridWebError as HybridWebErrorValue } from '../types/hybridweb.js';
 
 // The host plugin 'greeting.*' is declared by Example/BrowserPreview/greeting.d.ts (included by the tsconfig files),
 // the same declaration merging that the documentation shows.
@@ -28,6 +30,17 @@ async function calls(): Promise<void> {
   await HybridWeb.call('share.open', { title: 'x' });
   // @ts-expect-error the result has no such member
   (await HybridWeb.call('storage.get', { key: 'a' })).nope;
+  // @ts-expect-error a call option is misspelled
+  await HybridWeb.call('storage.get', { key: 'a' }, { timeot: 1 });
+  // @ts-expect-error a method without parameters takes none
+  await HybridWeb.call('storage.keys', { key: 'a' });
+
+  // A navigation button needs a title or a systemImage.
+  await HybridWeb.call('navigation.setButtons', {
+    buttons: [{ id: 'a', title: 'A' }, { id: 'b', systemImage: 'star' }, { id: 'c', title: 'C', systemImage: 'star' }]
+  });
+  // @ts-expect-error a button with neither title nor systemImage
+  await HybridWeb.call('navigation.setButtons', { buttons: [{ id: 'a' }] });
 
   // Methods without declared types keep the loose overload.
   const custom: { n: number } = await HybridWeb.call<{ n: number }>('custom.method');
@@ -64,8 +77,25 @@ function events(): void {
   });
   // @ts-expect-error the data is typed: `visible` is a boolean
   HybridWeb.on('app.visibility', (data) => { const wrong: string = data.visible; void wrong; });
+  // @ts-expect-error the listener expects data of another shape
+  HybridWeb.on('app.visibility', (data: { visible: string }) => void data);
   // Undeclared events keep the loose overload.
   HybridWeb.on<{ x: number }>('custom.event', (data) => void data.x);
+}
+
+async function errors(): Promise<void> {
+  try {
+    await HybridWeb.call('storage.get', { key: 'a' });
+  } catch (error) {
+    // The runtime class is HybridWeb.HybridWebError; the package exports the type only.
+    if (error instanceof HybridWeb.HybridWebError) {
+      const typed: HybridWebError = error;
+      const code: HybridWebError['code'] = typed.code;
+      void code;
+    }
+    // @ts-expect-error HybridWebError is exported as a type, not as a value (the SDK file has no exports)
+    if (error instanceof HybridWebErrorValue) void error;
+  }
 }
 
 function has(): void {
@@ -77,4 +107,4 @@ function has(): void {
 // The exported aliases are the global interfaces.
 const names: Array<keyof HybridWebMethodMap> = ['storage.get'];
 const eventNames: Array<keyof HybridWebEventMap> = ['app.visibility'];
-void [calls, events, has, names, eventNames];
+void [calls, events, errors, has, names, eventNames];
