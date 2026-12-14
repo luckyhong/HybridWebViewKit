@@ -7,6 +7,7 @@ enum DemoCatalog {
         // Basics
         .browserMode,
         .localDocument,
+        .swiftUIContainer,
         // Bridge & Plugins
         .bridgeBasics,
         .standardPlugins,
@@ -14,6 +15,8 @@ enum DemoCatalog {
         .accessControl,
         // Security
         .navigationPolicy,
+        .popups,
+        .externalSignIn,
         .httpAuthentication,
         .publicKeyPinning,
         // Network & Storage

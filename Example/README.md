@@ -5,8 +5,9 @@ through a local path (`..`), so it always builds against the sources in this rep
 
 Every demo runs offline. Pages are bundled with the app and served from a virtual host, or from a small
 HTTP server that the app starts on `127.0.0.1` when a demo needs real HTTP (status codes, headers,
-cookies, downloads, authentication). Only the optional live check in *Public Key Pinning* and the
-external links in *Browser Mode* and *Local Document* use the internet.
+cookies, downloads, authentication). Only the optional live check in *Public Key Pinning*, the system
+sign-in sheet in *External Sign-In* and the external links in *Browser Mode* and *Local Document* use the
+internet.
 
 ## Run
 
@@ -34,11 +35,14 @@ written to the unified log (subsystem `HybridWebDemo`).
 |---|---|---|
 | Basics | Browser Mode (`browser`) | `HybridWebViewController` in browser mode: toolbar, progress, page title, find in page, an appended user agent, allowed `mailto:` and `tel:` links, a blocked unknown scheme and a slow page |
 | Basics | Local Document (`local-document`) | A self-sizing `HybridWebView` between native views; `HybridWebHTMLDocument` with scripts off; an appearance adapter that follows dark mode; links that open outside the app |
+| Basics | SwiftUI Container (`swiftui-container`) | `HybridWebContainer` from the `HybridWebSwiftUI` product: the page title and progress, the container's own back button once the page has history, page-defined toolbar buttons served by a `HybridWebNavigationBarHosting` adapter with `backInterception(_:)`, and `navigation.close` / `window.close()` reaching `onCloseRequest(_:)`. `HybridWebSessionObject` on iOS 15 and 16, `HybridWebSessionModel` on iOS 17 and later. The page is bundled |
 | Bridge & Plugins | JavaScript Bridge (`bridge-basics`) | Hybrid mode on a virtual host; a custom `HybridWebBridgePlugin` with a typed method, an event pushed with `emit`, and stable error codes |
 | Bridge & Plugins | Standard Plugins (`standard-plugins`) | `HybridWebStandardPlugins`: app info and lifecycle events, toast, alert, confirm, action sheet, loading, navigation bar title and buttons, back interception, share, clipboard, haptics, network status, storage, routes, picking images, file download and preview, and a scanner backed by the app |
 | Bridge & Plugins | Device Plugins (`device-plugins`) | `HybridWebDeviceCapabilities`: camera, saving to the photo library and location, including what a denied permission returns |
 | Bridge & Plugins | Access Control (`access-control`) | Access rules per origin, frame and method; a `HybridWebBridgeAuthorizing` object that requires sign-in (`rejected_by_host`); an embedded frame with fewer rights; message size and rate limits |
 | Security | Navigation Policy (`navigation-policy`) | A screen composed from `HybridWebView`, `HybridWebProgressBar` and `HybridWebNavigationItemCoordinator`; host policies that cancel, route and replace; an async policy with a timeout; the rule behind every decision |
+| Security | Popup Windows (`popups`) | `HybridWebNewWindowBehavior.popup` with `HybridWebViewController` as the default popup presenter: `window.open`, a blank window navigated later and a `target="_blank"` link each open a sheet. Windows opened by script report back with `postMessage` and close themselves with `window.close()`; the close button and swiping down close them too. Both pages are bundled; no account or third-party page is involved |
+| Security | External Sign-In (`external-sign-in`) | `HybridWebExternalAuthenticator` hands a link and a blank window sent to an identity provider to the system's sign-in sheet (`ASWebAuthenticationSession`); the window's hand-off belongs to the opener. Events and results appear in a panel below the page and in the event log. The provider (`https://example.com/oauth/...`) and the callback scheme are placeholders to replace with your provider's values; the sheet shows only the domain's placeholder page, and closing it reports `cancelled`. No account is involved |
 | Security | HTTP Authentication (`http-authentication`) | `HybridWebHTTPCredentialHandler`, a custom handler that asks the user, and no handler, against a Basic-protected page on the local server (test account `demo` / `hybridweb`) |
 | Security | Public Key Pinning (`public-key-pinning`) | `validated()` catching invalid pin setups before any load, and a live connection with a wrong pin and without pins |
 | Network & Storage | Downloads (`downloads`) | `HybridWebDownloadPolicy` with a size limit; attachments and the `download` attribute; `HybridWebFilePreviewDownloadHandler` with Quick Look; the error for a file over the limit |

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SwiftUI Container</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body>
+<main>
+  <header class="hero">
+    <span class="eyebrow">HybridWebSwiftUI · demo-swiftui://container</span>
+    <h1 id="heading">A page in SwiftUI</h1>
+    <p class="lead">This page is shown by <code>HybridWebContainer</code> in a SwiftUI view. The host owns
+      the session; the container follows its title and progress, and SwiftUI serves the page's buttons.</p>
+    <span class="status" id="bridge-status">Connecting…</span>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">History</h2>
+    <div class="card" id="history">
+      <a class="row" href="second.html"><span class="row-text">Open the second page<span class="row-sub">Once the page has history, the container shows its own back button</span></span><span class="chevron"></span></a>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Navigation bar</h2>
+    <div class="card">
+      <button class="row" data-call="navigation.setButtons" data-params='{"buttons":[{"id":"refresh","systemImage":"arrow.clockwise"},{"id":"hello","title":"Hello"}]}'>Show page buttons<span class="detail mono">setButtons</span></button>
+      <button class="row" data-call="navigation.setButtons" data-params='{"buttons":[]}'>Remove page buttons<span class="detail mono">setButtons</span></button>
+      <button class="row" data-call="navigation.setTitle" data-params='{"title":"Set by the page"}'>Set the title<span class="detail mono">setTitle</span></button>
+      <button class="row" data-call="navigation.setBackInterception" data-params='{"enabled":true}'>Intercept back<span class="detail mono">setBackInterception</span></button>
+      <button class="row" data-call="navigation.setBackInterception" data-params='{"enabled":false}'>Stop intercepting<span class="detail mono">setBackInterception</span></button>
+    </div>
+    <p class="group-footer">A small <code>HybridWebNavigationBarHosting</code> adapter publishes the buttons for
+      SwiftUI's <code>.toolbar</code> and passes the back handler to <code>backInterception(_:)</code>.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Close requests</h2>
+    <div class="card">
+      <button class="row" data-call="navigation.close">Ask to close<span class="detail mono">navigation.close</span></button>
+      <button class="row" id="window-close">Close the window<span class="detail mono">window.close()</span></button>
+    </div>
+    <p class="group-footer">Both reach <code>onCloseRequest(_:)</code>. WebKit ignores <code>window.close()</code>
+      from a page whose history has more than one entry; <code>navigation.close</code> always works.</p>
+  </section>
+</main>
+<script src="/assets/demo.js"></script>
+<script>
+  (async () => {
+    if (location.pathname.endsWith('/second.html')) {
+      document.title = 'Second Page';
+      document.getElementById('heading').textContent = 'Second page';
+      document.getElementById('history').innerHTML =
+        '<a class="row" href="index.html"><span class="row-text">Back to the first page<span class="row-sub">A link, so it adds a new history entry</span></span><span class="chevron"></span></a>';
+    }
+    document.getElementById('window-close').addEventListener('click', () => {
+      Demo.info('window.close()', `History length: ${history.length}`);
+      window.close();
+    });
+
+    const info = await Demo.connect();
+    Demo.bindCalls();
+    if (!info) return;
+    Demo.listen('navigation.buttonTapped', ({ id }) => {
+      if (id === 'refresh') location.reload();
+    });
+    Demo.listen('navigation.backRequested');
+  })();
+</script>
+</body>
+</html>

@@ -81,9 +81,9 @@ enum DemoCategory: CaseIterable, Sendable {
 
     var footer: String? {
         switch self {
-        case .basics: "The three session modes and the ready-made UI."
+        case .basics: "The session modes and the ready-made UI, in UIKit and SwiftUI."
         case .bridge: "Hybrid pages calling native code through permission-checked plugins."
-        case .security: "Navigation rules, authentication challenges and public key pinning."
+        case .security: "Navigation rules, popup windows, sign-in, authentication challenges and public key pinning."
         case .networkAndStorage: "Pages served by a local HTTP server inside this app, so every demo runs offline."
         case .diagnostics: nil
         }
@@ -119,6 +119,7 @@ enum DemoArticle: String, Sendable {
     case writingPlugins = "WritingPlugins"
     case javaScriptSDK = "JavaScriptSDK"
     case authentication = "Authentication"
+    case swiftUI = "SwiftUI"
 
     var title: String {
         switch self {
@@ -128,6 +129,7 @@ enum DemoArticle: String, Sendable {
         case .writingPlugins: "Writing Plugins"
         case .javaScriptSDK: "Using the JavaScript SDK"
         case .authentication: "Authentication Challenges"
+        case .swiftUI: "Using HybridWebViewKit in SwiftUI"
         }
     }
 }
