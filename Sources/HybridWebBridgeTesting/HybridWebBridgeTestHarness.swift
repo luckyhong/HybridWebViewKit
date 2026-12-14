@@ -55,8 +55,10 @@ public final class HybridWebBridgeTestHarness {
 
     /// Creates a harness around a session with `configuration`; plugins receive `didAttach(to:)`.
     ///
-    /// The configuration is validated like any session's, and its content is never loaded. If it names an
-    /// observability sink, the harness forwards every diagnostic event to it and keeps its own copy for
+    /// The configuration is validated like any session's, and its content is never loaded. The harness
+    /// replaces the configuration's `observability` with its own recorder, so
+    /// `session.configuration.observability` is the recorder, not your sink. If the configuration named a
+    /// sink, the recorder forwards every diagnostic event to it and keeps its own copy for
     /// ``diagnostics``.
     ///
     /// - Precondition: `configuration.mode` is `HybridWebMode.hybrid(_:)`; anything else is a
@@ -142,11 +144,15 @@ public final class HybridWebBridgeTestHarness {
 
     /// Calls `method` from `frame` and waits for its single reply.
     ///
+    /// When ``handshakesAutomatically`` is `true` and the frame's handshake fails, the reply is the
+    /// handshake's error, and it carries this call's `id`.
+    ///
     /// - Parameters:
     ///   - method: The qualified method, for example `greeting.hello`.
     ///   - params: The parameters; `null` sends none.
     ///   - frame: The calling frame as WebKit would report it.
-    ///   - id: The request identifier; `t1`, `t2` and so on when `nil`.
+    ///   - id: The request identifier; `t1`, `t2` and so on when `nil`. Generated identifiers are plain
+    ///     counters, so an explicit `id` such as `t1` can collide with one; pick distinctive ones.
     /// - Returns: The reply; errors are part of it rather than thrown.
     public func call(
         _ method: String,
@@ -265,7 +271,8 @@ public final class HybridWebBridgeTestHarness {
     ///
     /// The harness keeps a cursor into ``emittedEvents``. This method returns the first event after the
     /// cursor whose qualified name (`namespace.name`) matches, even one emitted before the call, and
-    /// moves the cursor past it. Only when there is none does it wait for new events. So an event a
+    /// moves the cursor past it. The cursor moves past every event recorded up to that one, including
+    /// unconsumed events with other names. Only when there is none does it wait for new events. So an event a
     /// plugin emitted while `call(_:params:from:id:)` was running is returned at once.
     ///
     /// - Parameters:
@@ -284,6 +291,8 @@ public final class HybridWebBridgeTestHarness {
     /// changes, in order.
     ///
     /// The harness records them itself; a sink named in the configuration receives each of them too.
+    /// `bridgeRequestCompleted` events are recorded only when the configuration's
+    /// `debug.tracesBridgeMessages` is `true`.
     public var diagnostics: [HybridWebEvent] {
         recorder.diagnostics
     }

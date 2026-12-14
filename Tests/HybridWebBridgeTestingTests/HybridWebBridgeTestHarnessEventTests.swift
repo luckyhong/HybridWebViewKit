@@ -208,7 +208,7 @@ final class HybridWebBridgeTestHarnessEventTests: XCTestCase {
         _ = await harness.call("vault.read", from: .main(app))
         XCTAssertFalse(harness.diagnostics.isEmpty)
         XCTAssertEqual(sink.events, harness.diagnostics)
-        // The session's own configuration still names the host's sink.
-        XCTAssertNotNil(harness.session.configuration.observability)
+        // The harness swaps in its own recorder, which forwards to the host's sink.
+        XCTAssertFalse(harness.session.configuration.observability is RecordingSink)
     }
 }

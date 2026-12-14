@@ -59,7 +59,7 @@ let package = Package(
         ),
         .testTarget(
             name: "HybridWebCapabilitiesTests",
-            dependencies: ["HybridWebCapabilities", "HybridWebDeviceCapabilities", "HybridWebTestSupport"]
+            dependencies: ["HybridWebCapabilities", "HybridWebDeviceCapabilities", "HybridWebTestSupport", "HybridWebBridgeTesting"]
         ),
     ],
     swiftLanguageModes: [.v6]
