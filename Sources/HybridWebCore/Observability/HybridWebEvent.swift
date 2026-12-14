@@ -59,6 +59,10 @@ public enum HybridWebExternalAuthenticationEvent: Sendable, Equatable {
     case started
     /// Another sign-in was already running, so this one was not started.
     case busy
+    /// The identity provider redirected to the callback, and the sign-in ended with its URL. Recorded
+    /// before the result is handled, whether or not the host handles results itself; the URL is not part
+    /// of the event.
+    case callbackReceived
     /// The default handling did not load the callback URL: it was not an `http` or `https` URL of a
     /// browser-mode session, nor a trusted origin of a hybrid-mode session (for example a custom-scheme
     /// callback). Not recorded when the host handles results itself.

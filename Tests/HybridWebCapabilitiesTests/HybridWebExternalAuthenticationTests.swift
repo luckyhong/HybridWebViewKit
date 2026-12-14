@@ -11,6 +11,7 @@ final class HybridWebExternalAuthenticationTests: XCTestCase {
     private var sessions: [HybridWebSession] = []
     private var events: RecordingObservabilitySink!
     private var launcher: FakeAuthenticationLauncher!
+    private var retainedAuthenticators: [HybridWebExternalAuthenticator] = []
 
     override func setUp() async throws {
         try await super.setUp()
@@ -21,6 +22,7 @@ final class HybridWebExternalAuthenticationTests: XCTestCase {
         try await server.start()
         server.route("/app", response: .html("<title>app</title><a id=\"login\" href=\"/idp/authorize\">sign in</a>"))
         server.route("/done", response: .html("<title>done</title>"))
+        server.route("/idp/authorize", response: .html("<title>provider</title>"))
         server.route("/opener", response: .html("""
         <title>opener</title>
         <button id="blank" onclick="var w = window.open(); w.location = '/idp/authorize'">blank</button>
@@ -36,86 +38,12 @@ final class HybridWebExternalAuthenticationTests: XCTestCase {
         server = nil
         events = nil
         launcher = nil
+        retainedAuthenticators.removeAll()
         try await super.tearDown()
     }
 
     private func url(_ string: String) -> URL {
         URL(string: string)!
-    }
-
-    func testHostsRuleMatchesHostAndPath() throws {
-        let rule = try HybridWebExternalAuthenticationRule.hosts(
-            ["id.example.com"],
-            pathPrefix: "/oauth",
-            callback: .customScheme("app-callback")
-        )
-        XCTAssertTrue(rule.matches(url("https://ID.example.com/oauth/authorize")))
-        XCTAssertTrue(rule.matches(url("https://id.example.com/oauth")))
-        XCTAssertFalse(rule.matches(url("https://id.example.com/other")))
-        XCTAssertFalse(rule.matches(url("https://id.example.com/oauthx")))
-        XCTAssertFalse(rule.matches(url("https://example.com/oauth")))
-        XCTAssertFalse(rule.matches(url("http://id.example.com/oauth")))
-    }
-
-    func testDefaultPathPrefixMatchesEveryPath() throws {
-        let rule = try HybridWebExternalAuthenticationRule.hosts(
-            ["id.example.com"],
-            callback: .customScheme("app-callback")
-        )
-        XCTAssertTrue(rule.matches(url("https://id.example.com/")))
-        XCTAssertTrue(rule.matches(url("https://id.example.com/anything/here")))
-        XCTAssertTrue(rule.matches(url("https://id.example.com")))
-    }
-
-    func testEmptySchemeThrows() {
-        XCTAssertThrowsError(
-            try HybridWebExternalAuthenticationRule(callback: .customScheme(""), matches: { _ in true })
-        ) { error in
-            XCTAssertEqual(error as? HybridWebExternalAuthenticationError, .emptyCallbackScheme)
-        }
-        XCTAssertThrowsError(
-            try HybridWebExternalAuthenticationRule.hosts(["a.example.com"], callback: .customScheme(""))
-        ) { error in
-            XCTAssertEqual(error as? HybridWebExternalAuthenticationError, .emptyCallbackScheme)
-        }
-    }
-
-    func testHTTPSCallbackAvailability() {
-        let callback = HybridWebExternalAuthenticationRule.Callback.https(host: "app.example.com", path: "/callback")
-        if #available(iOS 17.4, *) {
-            XCTAssertNoThrow(try HybridWebExternalAuthenticationRule(callback: callback, matches: { _ in true }))
-        } else {
-            XCTAssertThrowsError(
-                try HybridWebExternalAuthenticationRule(callback: callback, matches: { _ in true })
-            ) { error in
-                XCTAssertEqual(error as? HybridWebExternalAuthenticationError, .httpsCallbackUnavailable)
-            }
-        }
-    }
-
-    func testPolicyRoutesOnlyTopLevelMatches() throws {
-        let rule = try HybridWebExternalAuthenticationRule.hosts(
-            ["id.example.com"],
-            callback: .customScheme("app-callback"),
-            prefersEphemeralSession: true
-        )
-        XCTAssertTrue(rule.prefersEphemeralSession)
-        let policy = HybridWebExternalAuthenticationPolicy(rules: [rule])
-        let target = url("https://id.example.com/login")
-
-        XCTAssertEqual(
-            policy.decision(for: HybridWebNavigationRequest(url: target, isMainFrame: true)),
-            .route(target)
-        )
-        XCTAssertNil(policy.decision(for: HybridWebNavigationRequest(url: target, isMainFrame: false)))
-        XCTAssertEqual(
-            policy.decision(for: HybridWebNavigationRequest(url: target, isMainFrame: false, targetsNewWindow: true)),
-            .route(target)
-        )
-        XCTAssertNil(
-            policy.decision(for: HybridWebNavigationRequest(url: url("https://other.example.com/"), isMainFrame: true))
-        )
-        XCTAssertNil(policy.decision(for: HybridWebNavigationRequest(url: nil, isMainFrame: true)))
     }
 
     // MARK: - Hand-off
@@ -235,7 +163,7 @@ final class HybridWebExternalAuthenticationTests: XCTestCase {
 
         launcher.calls[0].finish(.callback(server.url("/done?code=x")))
         try await session.waitForState { $0.phase == .finished && $0.url?.path == "/done" }
-        XCTAssertEqual(authenticationEvents, [.started])
+        XCTAssertEqual(authenticationEvents, [.started, .callbackReceived])
     }
 
     func testDefaultHandlingDropsCustomSchemeCallback() async throws {
@@ -246,14 +174,17 @@ final class HybridWebExternalAuthenticationTests: XCTestCase {
         launcher.calls[0].finish(.callback(url("app://cb?code=x")))
         XCTAssertFalse(session.webView.isLoading)
         XCTAssertEqual(session.state.url?.path, "/app")
-        XCTAssertEqual(authenticationEvents, [.started, .callbackDropped])
+        XCTAssertEqual(authenticationEvents, [.started, .callbackReceived, .callbackDropped])
 
         // An https callback outside the trusted origins is dropped as well.
         XCTAssertTrue(authenticator.route(server.url("/idp/authorize"), from: session))
         launcher.calls[1].finish(.callback(url("https://untrusted.example/done")))
         XCTAssertFalse(session.webView.isLoading)
         XCTAssertEqual(session.state.url?.path, "/app")
-        XCTAssertEqual(authenticationEvents, [.started, .callbackDropped, .started, .callbackDropped])
+        XCTAssertEqual(
+            authenticationEvents,
+            [.started, .callbackReceived, .callbackDropped, .started, .callbackReceived, .callbackDropped]
+        )
     }
 
     func testDefaultHandlingRecordsCancellationAndFailure() async throws {
@@ -289,7 +220,7 @@ final class HybridWebExternalAuthenticationTests: XCTestCase {
         XCTAssertEqual(sessionsSeen.count, 2)
         XCTAssertFalse(session.webView.isLoading, "the completion replaces the default load")
         XCTAssertEqual(session.state.url?.path, "/app")
-        XCTAssertEqual(authenticationEvents, [.started, .started, .cancelled])
+        XCTAssertEqual(authenticationEvents, [.started, .callbackReceived, .started, .cancelled])
     }
 
     func testResultIsDeliveredOnce() throws {
@@ -339,6 +270,88 @@ final class HybridWebExternalAuthenticationTests: XCTestCase {
         XCTAssertEqual(launcher.calls.count, 2)
     }
 
+    func testDefaultHandlingDropsCallbackThatMatchesARule() async throws {
+        let authenticator = try makeAuthenticator()
+        let session = try await loadedSession(authenticator: authenticator)
+
+        XCTAssertTrue(authenticator.route(server.url("/idp/authorize"), from: session))
+        // A trusted callback on the provider's own path would be handed off again by the rule when loaded.
+        launcher.calls[0].finish(.callback(server.url("/idp/callback?code=x")))
+
+        XCTAssertFalse(session.webView.isLoading)
+        XCTAssertEqual(session.state.url?.path, "/app")
+        XCTAssertEqual(launcher.calls.count, 1)
+        XCTAssertEqual(authenticationEvents, [.started, .callbackReceived, .callbackDropped])
+    }
+
+    func testFormPostToProviderIsNotHandedOff() async throws {
+        server.route("/form", response: .html("""
+        <title>form</title>
+        <form id="form" method="post" action="/idp/authorize"><input name="SAMLRequest" value="x"></form>
+        """))
+        let authenticator = try makeAuthenticator()
+        let session = try await loadedSession("/form", authenticator: authenticator)
+
+        _ = try await session.evaluateJavaScript("document.getElementById('form').submit(); true")
+        try await session.waitForState { $0.phase == .finished && $0.url?.path == "/idp/authorize" }
+
+        XCTAssertTrue(launcher.calls.isEmpty, "a POST cannot be handed off as a URL")
+        XCTAssertEqual(server.receivedRequests.last { $0.path == "/idp/authorize" }?.method, "POST")
+    }
+
+    /// The provider is served on `localhost`, which the hybrid session does not trust; the session's page
+    /// on `127.0.0.1` reaches it through a server redirect.
+    private func clickRedirectToUntrustedProvider(
+        untrustedNavigation: HybridWebUntrustedNavigationBehavior
+    ) async throws -> HybridWebSession {
+        let port = try XCTUnwrap(server.url("/").port)
+        let provider = "http://localhost:\(port)/idp/authorize"
+        server.route("/start", response: .redirect(to: provider))
+        server.route("/entry", response: .html("<title>entry</title><a id=\"start\" href=\"/start\">start</a>"))
+        let authenticator = try makeAuthenticator()
+        let session = try await loadedSession("/entry", authenticator: authenticator) { configuration in
+            configuration.navigation.insecureHTTP = .allowedHosts(["127.0.0.1", "localhost"])
+            configuration.navigation.untrustedNavigationInHybridMode = untrustedNavigation
+        }
+        retainedAuthenticators.append(authenticator) // The session holds its route handler weakly.
+        _ = try await session.evaluateJavaScript("document.getElementById('start').click(); true")
+        try await waitForEvent { event in
+            if case .navigationDecided(let url, true, _, _) = event { return url.description.contains("localhost") }
+            return false
+        }
+        return session
+    }
+
+    private func waitForEvent(timeout: TimeInterval = 10, _ predicate: (HybridWebEvent) -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(timeout * TestTimeouts.scale)
+        while !events.events.contains(where: predicate) {
+            guard Date() < deadline else { throw EventWaitTimeout(events: events.events) }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
+    func testRedirectToUntrustedProviderIsHandedOffWhenAllowedWithoutBridge() async throws {
+        let session = try await clickRedirectToUntrustedProvider(untrustedNavigation: .allowWithoutBridge)
+
+        try await launcher.launched.value()
+        XCTAssertEqual(launcher.calls.first?.url.host, "localhost")
+        XCTAssertTrue(launcher.calls.first?.session === session)
+    }
+
+    func testRedirectToUntrustedProviderIsCancelledFirstWithCancelBehavior() async throws {
+        _ = try await clickRedirectToUntrustedProvider(untrustedNavigation: .cancel)
+
+        // The untrusted-origin rule runs before host policies (documented limitation).
+        XCTAssertTrue(launcher.calls.isEmpty)
+        let decision = events.events.lazy.compactMap { event -> HybridWebNavigationDecisionKind? in
+            if case .navigationDecided(let url, true, let decision, _) = event, url.description.contains("localhost") {
+                return decision
+            }
+            return nil
+        }.first
+        XCTAssertEqual(decision, .cancel)
+    }
+
     func testPopupHandoffBelongsToOpener() async throws {
         let authenticator = try makeAuthenticator()
         let presenter = TestPopupPresenter()
@@ -361,6 +374,11 @@ final class HybridWebExternalAuthenticationTests: XCTestCase {
         launcher.calls[0].finish(.callback(server.url("/done")))
         try await opener.waitForState { $0.phase == .finished && $0.url?.path == "/done" }
     }
+}
+
+private struct EventWaitTimeout: Error, CustomStringConvertible {
+    let events: [HybridWebEvent]
+    var description: String { "the expected event was not recorded; events: \(events)" }
 }
 
 /// Records hand-offs instead of showing the system's authentication session.

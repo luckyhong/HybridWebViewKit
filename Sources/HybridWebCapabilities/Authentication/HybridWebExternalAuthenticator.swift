@@ -19,8 +19,10 @@ public enum HybridWebExternalAuthenticationResult: Sendable, Equatable {
 /// (`ASWebAuthenticationSession`) instead of loading them in the web view.
 ///
 /// Identity providers such as Google refuse to sign people in inside embedded web views. With this router,
-/// a page that sends its main frame, or a new window, to such a provider gets the system's sign-in sheet
-/// instead, and the provider's redirect to the rule's callback ends the sheet.
+/// a page that sends its main frame, or a new window, to such a provider with a `GET` navigation gets the
+/// system's sign-in sheet instead, and the provider's redirect to the rule's callback ends the sheet. The
+/// hand-off carries only the URL, so `POST` navigations (for example a SAML POST binding) are not handed
+/// off; they continue through the rest of the navigation rules.
 ///
 /// ```swift
 /// let authenticator = HybridWebExternalAuthenticator(
@@ -38,16 +40,21 @@ public enum HybridWebExternalAuthenticationResult: Sendable, Equatable {
 ///   authenticator. One authenticator can serve several sessions; the system shows one sign-in at a time,
 ///   so a second hand-off while one is running is refused and recorded as
 ///   `HybridWebExternalAuthenticationEvent.busy`.
-/// - URLs that match no rule, for example routes that pages request through the bridge, go to
+/// - Every URL routed to the authenticator is checked against the rules, including routes that pages
+///   request through the bridge's router plugin: a matching one is handed off as well (the main-frame and
+///   new-window restriction applies only to ``navigationPolicy``). Only URLs that match no rule go to
 ///   `fallbackRouteHandler`, which is held weakly as well.
 /// - Without `completion`, a callback URL is loaded when the session may show it: in hybrid mode when its
-///   origin is trusted by the bridge configuration, in browser mode when it is `http` or `https`. Any other
-///   callback, such as a custom-scheme URL, is dropped and recorded as
+///   origin is trusted by the bridge configuration, in browser mode when it is `http` or `https`, and in
+///   either case only if it matches no rule (loading it would hand it off again). Any other callback, such
+///   as a custom-scheme URL outside the trusted origins, is dropped and recorded as
 ///   `HybridWebExternalAuthenticationEvent.callbackDropped`. With `completion`, nothing is loaded; the
-///   completion receives every result instead. Cancellation and failure are recorded either way.
+///   completion receives every result instead. A received callback, cancellation and failure are recorded
+///   either way.
 /// - A hand-off that a popup's navigation starts belongs to the popup's opener, as long as the opener
 ///   exists: the opener's window presents the sheet, the opener's closing cancels it, and the result
-///   goes to the opener, because the session ends a popup whose first navigation was routed.
+///   goes to the opener. The session ends a popup whose first navigation was routed; a popup that already
+///   shows a page and is sent to the provider later stays open, and the callback still loads in the opener.
 /// - When the session that owns the hand-off closes, the system session is cancelled and neither
 ///   `completion` nor the default handling runs. Each hand-off delivers its result at most once.
 @MainActor
@@ -126,7 +133,8 @@ public final class HybridWebExternalAuthenticator: HybridWebRouteHandling {
         guard let rule = rules.first(where: { $0.matches(url) }) else {
             return fallbackRouteHandler?.route(url, from: session) ?? false
         }
-        // The session ends a popup whose first navigation was routed, so the opener owns the hand-off.
+        // The opener owns every hand-off a popup starts: the session ends a popup whose first navigation was
+        // routed, and a popup routed later stays open while the result still goes to the opener.
         let owner = session.isPopup ? (session.opener ?? session) : session
         guard owner.state.phase != .closed else { return false }
         guard handoff == nil else {
@@ -190,7 +198,7 @@ public final class HybridWebExternalAuthenticator: HybridWebRouteHandling {
         guard let session = ending.session, session.state.phase != .closed else { return }
         switch result {
         case .callback:
-            break
+            session.record(.externalAuthentication(.callbackReceived))
         case .cancelled:
             session.record(.externalAuthentication(.cancelled))
         case .failed:
@@ -206,19 +214,28 @@ public final class HybridWebExternalAuthenticator: HybridWebRouteHandling {
     /// Default handling: loads a callback the session may show, or drops it.
     private func loadCallback(_ url: URL, in session: HybridWebSession) {
         let mayLoad: Bool
-        switch session.configuration.mode {
-        case .hybrid(let bridge):
-            mayLoad = HybridWebOrigin(url: url).map { bridge.trusts($0, isMainFrame: true) } ?? false
-        case .browser:
-            mayLoad = ["http", "https"].contains(url.scheme?.lowercased())
-        case .localDocument:
+        if rules.contains(where: { $0.matches(url) }) {
+            // Loading it would hand it off again, and again after that.
             mayLoad = false
+        } else {
+            mayLoad = Self.sessionMayShow(url, mode: session.configuration.mode)
         }
         guard mayLoad else {
             session.record(.externalAuthentication(.callbackDropped))
             return
         }
         session.webView.load(URLRequest(url: url))
+    }
+
+    private static func sessionMayShow(_ url: URL, mode: HybridWebMode) -> Bool {
+        switch mode {
+        case .hybrid(let bridge):
+            HybridWebOrigin(url: url).map { bridge.trusts($0, isMainFrame: true) } ?? false
+        case .browser:
+            ["http", "https"].contains(url.scheme?.lowercased())
+        case .localDocument:
+            false
+        }
     }
 }
 
