@@ -49,12 +49,15 @@ public final class HybridWebBridgeTestHarness {
     public var handshakesAutomatically = true
 
     private let kernel: HybridWebBridgeKernel
+    private let recorder: HybridWebBridgeTestRecorder
     private var callCount = 0
     private var handshakeCount = 0
 
     /// Creates a harness around a session with `configuration`; plugins receive `didAttach(to:)`.
     ///
-    /// The configuration is validated like any session's, and its content is never loaded.
+    /// The configuration is validated like any session's, and its content is never loaded. If it names an
+    /// observability sink, the harness forwards every diagnostic event to it and keeps its own copy for
+    /// ``diagnostics``.
     ///
     /// - Precondition: `configuration.mode` is `HybridWebMode.hybrid(_:)`; anything else is a
     ///   programming error.
@@ -67,12 +70,19 @@ public final class HybridWebBridgeTestHarness {
         guard case .hybrid = configuration.mode else {
             preconditionFailure("HybridWebBridgeTestHarness needs a hybrid configuration.")
         }
+        let recorder = HybridWebBridgeTestRecorder(forwardingTo: configuration.observability)
+        var configuration = configuration
+        configuration.observability = recorder
         let session = try HybridWebSession(configuration: configuration, plugins: plugins)
         guard let kernel = session.bridgeKernel else {
             preconditionFailure("HybridWebBridgeTestHarness needs a hybrid configuration.")
         }
         self.session = session
         self.kernel = kernel
+        self.recorder = recorder
+        session.bridgeEventObserver = { [recorder] event, wasDelivered in
+            recorder.record(event, wasDelivered: wasDelivered)
+        }
     }
 
     /// Creates a harness with only access rules and limits.
@@ -97,7 +107,10 @@ public final class HybridWebBridgeTestHarness {
     }
 
     deinit {
-        Task { @MainActor [session] in session.close() }
+        Task { @MainActor [session, recorder] in
+            session.close()
+            recorder.finish()
+        }
     }
 
     // MARK: - Handshake
@@ -220,10 +233,59 @@ public final class HybridWebBridgeTestHarness {
         kernel.pendingRequestCount
     }
 
+    /// Simulates the main frame showing a new document.
+    ///
+    /// Pending requests are answered with `HybridWebBridgeErrorCode.cancelled`, every frame's handshake
+    /// is forgotten, and plugins receive `documentDidChange(in:)`. Frames handshake again with their
+    /// next call when ``handshakesAutomatically`` is `true`.
+    public func simulateDocumentChange() {
+        session.bridgeDocumentDidChange()
+    }
+
     /// Closes the session: pending requests are answered with `HybridWebBridgeErrorCode.cancelled`,
-    /// plugins receive `didDetach(from:)`, and later calls are answered with `cancelled` too.
+    /// plugins receive `didDetach(from:)`, later calls are answered with `cancelled` too, and tasks
+    /// waiting in ``waitForEvent(_:timeout:)`` end by throwing `CancellationError`.
     public func close() {
         session.close()
+        recorder.finish()
+    }
+
+    // MARK: - Events and diagnostics
+
+    /// Every event a plugin emitted with `HybridWebSession.emit(_:)`, in order.
+    ///
+    /// Each carries whether the page would have received it under the production rules: the main frame
+    /// completed the handshake, a plugin declares the event, and the main frame's origin is granted the
+    /// event's namespace. Nothing is run in a page. Events emitted after ``close()`` are not recorded.
+    public var emittedEvents: [HybridWebBridgeTestEvent] {
+        recorder.events
+    }
+
+    /// Returns the next emitted event named `qualifiedName`, waiting for it when necessary.
+    ///
+    /// The harness keeps a cursor into ``emittedEvents``. This method returns the first event after the
+    /// cursor whose qualified name (`namespace.name`) matches, even one emitted before the call, and
+    /// moves the cursor past it. Only when there is none does it wait for new events. So an event a
+    /// plugin emitted while `call(_:params:from:id:)` was running is returned at once.
+    ///
+    /// - Parameters:
+    ///   - qualifiedName: For example `greeting.changed`.
+    ///   - timeout: How long to wait for a new event, in seconds.
+    /// - Throws: ``HybridWebBridgeTestTimeout`` when none arrived in time, or `CancellationError` when
+    ///   the harness is closed or the calling task is cancelled while waiting.
+    public func waitForEvent(
+        _ qualifiedName: String,
+        timeout: TimeInterval = 5
+    ) async throws -> HybridWebBridgeEvent {
+        try await recorder.waitForEvent(qualifiedName, timeout: timeout)
+    }
+
+    /// The diagnostic events the session recorded, such as rejected messages and bridge availability
+    /// changes, in order.
+    ///
+    /// The harness records them itself; a sink named in the configuration receives each of them too.
+    public var diagnostics: [HybridWebEvent] {
+        recorder.diagnostics
     }
 
     // MARK: - Sending

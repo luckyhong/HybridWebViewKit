@@ -54,6 +54,7 @@ final class GreetingPlugin: HybridWebBridgePlugin {
 @MainActor
 final class VaultPlugin: HybridWebBridgePlugin {
     let namespace = "vault"
+    let events = ["opened"]
     private(set) var readCount = 0
 
     var methods: [HybridWebBridgeMethod] {
@@ -77,5 +78,57 @@ final class FixedAuthorizer: HybridWebBridgeAuthorizing {
 
     func shouldAllow(_ call: HybridWebBridgeCall) async -> Bool {
         allows
+    }
+}
+
+/// Emits events the way plugins do: during a call, and some time after it.
+@MainActor
+final class DemoPlugin: HybridWebBridgePlugin {
+    let namespace = "demo"
+    let events = ["changed", "later"]
+    private(set) weak var attachedSession: HybridWebSession?
+    private(set) var documentChangeCount = 0
+    private(set) var detachCount = 0
+
+    var methods: [HybridWebBridgeMethod] {
+        [
+            .raw("bump") { [weak self] call in
+                self?.attachedSession?.emit(HybridWebBridgeEvent(namespace: "demo", name: "changed", data: call.params))
+                return .null
+            },
+            .raw("soon") { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    self?.attachedSession?.emit(HybridWebBridgeEvent(namespace: "demo", name: "later", data: "ready"))
+                }
+                return .null
+            },
+            .raw("stall") { _ in
+                try await Task.sleep(nanoseconds: 60_000_000_000)
+                return .null
+            },
+        ]
+    }
+
+    func didAttach(to session: HybridWebSession) {
+        attachedSession = session
+    }
+
+    func documentDidChange(in session: HybridWebSession) {
+        documentChangeCount += 1
+    }
+
+    func didDetach(from session: HybridWebSession) {
+        detachCount += 1
+    }
+}
+
+/// Records every diagnostic record it receives.
+@MainActor
+final class RecordingSink: HybridWebObservabilitySink {
+    private(set) var events: [HybridWebEvent] = []
+
+    func record(_ record: HybridWebEventRecord) {
+        events.append(record.event)
     }
 }
