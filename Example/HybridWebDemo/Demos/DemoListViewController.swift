@@ -11,6 +11,7 @@ final class DemoListViewController: UITableViewController {
         case basicAuthentication
         case popups
         case externalSignIn
+        case swiftUIContainer
 
         var title: String {
             switch self {
@@ -21,6 +22,7 @@ final class DemoListViewController: UITableViewController {
             case .basicAuthentication: "Basic authentication"
             case .popups: "Popup windows"
             case .externalSignIn: "External sign-in"
+            case .swiftUIContainer: "SwiftUI container"
             }
         }
 
@@ -33,6 +35,7 @@ final class DemoListViewController: UITableViewController {
             case .basicAuthentication: "An authentication handler answering HTTP Basic for your own test page"
             case .popups: "window.open as a sheet that reports back with postMessage and closes itself"
             case .externalSignIn: "Identity provider pages handed to the system sign-in sheet"
+            case .swiftUIContainer: "HybridWebContainer in a SwiftUI view with page buttons and close requests"
             }
         }
     }
@@ -106,6 +109,8 @@ final class DemoListViewController: UITableViewController {
             try PopupDemo.makeViewController(eventLog: eventLog)
         case .externalSignIn:
             try ExternalSignInDemoViewController.make()
+        case .swiftUIContainer:
+            try SwiftUIContainerDemo.make()
         }
     }
 

@@ -21,6 +21,8 @@ targets:
         product: HybridWebViewKit
       - package: HybridWebViewKit
         product: HybridWebCapabilities
+      - package: HybridWebViewKit
+        product: HybridWebSwiftUI
     info:
       path: HybridWebDemo/Info.plist
       properties:
