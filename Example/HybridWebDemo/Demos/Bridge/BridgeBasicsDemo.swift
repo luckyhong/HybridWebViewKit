@@ -13,7 +13,8 @@ extension Demo {
         overview: """
         Hybrid mode lets pages from trusted origins call native code. This page is bundled with the app and \
         served from the virtual host demo-bridge://playground, which an access rule trusts. A custom plugin \
-        written in a few lines of Swift answers typed calls and pushes events to the page.
+        written in a few lines of Swift answers typed calls and pushes events to the page. The plugin, in \
+        GreetingPlugin.swift, is unit-tested with HybridWebBridgeTestHarness in the Example's HybridWebDemoTests.
         """,
         steps: [
             "Wait for the green status: the page completed the handshake.",
@@ -29,9 +30,11 @@ extension Demo {
             "HybridWebSession.emit(_:)",
             "HybridWebBridgeError",
             "HybridWeb.ready() / call() / on()",
+            "HybridWebBridgeTestHarness (in the tests)",
         ],
         sourceFile: "Demos/Bridge/BridgeBasicsDemo.swift",
         article: .writingPlugins,
+        relatedArticles: [.testingPlugins],
         makeViewController: BridgeBasicsDemo.make
     )
 }

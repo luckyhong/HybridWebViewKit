@@ -25,6 +25,8 @@ struct Demo: Sendable {
     let sourceFile: String
     /// The DocC article that explains the feature, if any.
     let article: DemoArticle?
+    /// Further articles the About sheet links to, after ``article``.
+    let relatedArticles: [DemoArticle]
     /// Whether part of the demo reaches the internet. Every demo also works offline.
     let usesNetwork: Bool
     /// Builds the screen. Throwing shows the error in an alert instead of pushing a screen.
@@ -42,6 +44,7 @@ struct Demo: Sendable {
         apis: [String],
         sourceFile: String,
         article: DemoArticle? = nil,
+        relatedArticles: [DemoArticle] = [],
         usesNetwork: Bool = false,
         makeViewController: @escaping @MainActor @Sendable (DemoContext) async throws -> UIViewController
     ) {
@@ -56,6 +59,7 @@ struct Demo: Sendable {
         self.apis = apis
         self.sourceFile = sourceFile
         self.article = article
+        self.relatedArticles = relatedArticles
         self.usesNetwork = usesNetwork
         self.makeViewController = makeViewController
     }
@@ -117,6 +121,7 @@ enum DemoArticle: String, Sendable {
     case sessionModes = "SessionModes"
     case securityModel = "SecurityModel"
     case writingPlugins = "WritingPlugins"
+    case testingPlugins = "TestingPlugins"
     case javaScriptSDK = "JavaScriptSDK"
     case authentication = "Authentication"
     case swiftUI = "SwiftUI"
@@ -126,7 +131,8 @@ enum DemoArticle: String, Sendable {
         case .gettingStarted: "Getting Started"
         case .sessionModes: "Choosing a Session Mode"
         case .securityModel: "Security Model"
-        case .writingPlugins: "Writing Plugins"
+        case .writingPlugins: "Writing Bridge Plugins"
+        case .testingPlugins: "Testing Bridge Plugins"
         case .javaScriptSDK: "Using the JavaScript SDK"
         case .authentication: "Authentication Challenges"
         case .swiftUI: "Using HybridWebViewKit in SwiftUI"

@@ -8,8 +8,10 @@ final class DemoInfoViewController: UITableViewController {
         case steps, apis, links
     }
 
-    private enum Link: CaseIterable {
-        case source, article, events
+    private enum Link {
+        case source
+        case article(DemoArticle)
+        case events
     }
 
     private let demo: Demo
@@ -27,7 +29,8 @@ final class DemoInfoViewController: UITableViewController {
     }
 
     private var links: [Link] {
-        Link.allCases.filter { $0 != .article || demo.article != nil }
+        let articles = [demo.article].compactMap { $0 } + demo.relatedArticles
+        return [.source] + articles.map(Link.article) + [.events]
     }
 
     override func viewDidLoad() {
@@ -161,9 +164,9 @@ final class DemoInfoViewController: UITableViewController {
             content.text = "View Source on GitHub"
             content.secondaryText = (demo.sourceFile as NSString).lastPathComponent
             content.image = UIImage(systemName: "chevron.left.forwardslash.chevron.right")
-        case .article:
+        case .article(let article):
             content.text = "Read the Guide"
-            content.secondaryText = demo.article?.title
+            content.secondaryText = article.title
             content.image = UIImage(systemName: "book")
         case .events:
             content.text = "Show Event Log"
@@ -178,8 +181,7 @@ final class DemoInfoViewController: UITableViewController {
         switch links[indexPath.row] {
         case .source:
             present(SFSafariViewController(url: DemoRepository.sourceURL(for: demo)), animated: true)
-        case .article:
-            guard let article = demo.article else { return }
+        case .article(let article):
             present(SFSafariViewController(url: DemoRepository.articleURL(article)), animated: true)
         case .events:
             guard let context else { return }

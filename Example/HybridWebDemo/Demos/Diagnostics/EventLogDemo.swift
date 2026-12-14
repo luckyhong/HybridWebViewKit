@@ -12,7 +12,7 @@ extension Demo {
         overview: """
         Every session reports what happens to an observability sink: loads, navigation decisions and the \
         rule behind each, bridge availability, rejected messages, completed calls, downloads, pin \
-        mismatches, cookie sync problems and closing. URLs are redacted before they leave the package. This \
+        mismatches, cookie sync problems, popup windows, sign-in hand-offs and closing. URLs are redacted before they leave the package. This \
         app keeps the events in memory; an app would forward them to its logging or analytics.
         """,
         steps: [
@@ -24,6 +24,7 @@ extension Demo {
             "HybridWebObservabilitySink",
             "HybridWebEventRecord",
             "HybridWebEvent",
+            "HybridWebPopupEvent / HybridWebExternalAuthenticationEvent",
             "HybridWebRedactedURL",
             "HybridWebDebugOptions.tracesBridgeMessages",
         ],
