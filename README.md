@@ -374,13 +374,18 @@ The JavaScript SDK has its own [README](JavaScript/README.md).
 
 ## Example app
 
-[`Example/`](Example) contains a UIKit app that shows each mode: a browser page, a self-sizing local
-document that follows dark mode, a hybrid page served from a virtual host with the standard plugins and
-a custom plugin, a navigation policy and a SwiftUI container.
+[`Example/`](Example) contains a UIKit app with an interactive demo for every feature, grouped by topic:
+browser mode, a self-sizing local document and a SwiftUI container; typed bridge calls and events, the
+standard and device plugins, access rules and limits; navigation policies, popup windows, external sign-in,
+HTTP authentication and public key pinning; downloads, cookie sync and loading errors; and the event stream.
+Every demo runs offline from bundled pages or a small HTTP server inside the app. The project also has unit
+tests for the demo's custom plugin and a browser preview of its bridge page.
 
 ```bash
 open Example/HybridWebDemo.xcodeproj
 ```
+
+[`Example/README.md`](Example/README.md) lists what each demo shows and how to add a new one.
 
 ## Development
 
