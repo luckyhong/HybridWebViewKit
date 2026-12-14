@@ -26,6 +26,25 @@ the harness works in either framework. All of its API is isolated to the main ac
 
 The API may still change before version 1.0 of the package; every change is named in the changelog.
 
+### Plugins in an app target
+
+Make sure the plugin under test and the harness use the same copy of the package. In a common Xcode
+setup they do not: the app links HybridWebViewKit statically, its unit tests are hosted by the app, and
+the test target links `HybridWebBridgeTesting`, which brings its own copy of the package types. The
+plugin then throws the app's `HybridWebBridgeError`, which the harness's copy does not recognize. The
+reply becomes `internal_error` without your message, and tests either fail in confusing ways or pass only
+because they check too little. Xcode may log that classes are "implemented in both" the app and a package
+framework.
+
+Avoid it in one of two ways:
+
+- Compile the plugin's source files into a test target that has no host app, instead of loading the app
+  with `@testable import`. The Example project's `HybridWebDemoTests` does this for its `GreetingPlugin`.
+- Move your plugins into their own Swift package or framework target, which both the app and the tests
+  depend on.
+
+Plugins in a Swift package are tested from the package's own test target, which has only one copy.
+
 ### Write a test
 
 ```swift

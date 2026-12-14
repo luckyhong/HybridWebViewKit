@@ -13,7 +13,12 @@ All notable changes to this package are documented here. The project follows
 - `HybridWebDemoTests` now tests the bridge demo's `GreetingPlugin` (`hello`, `countdown` with the
   `greeting.tick` event, `wait` and `fail`) and compiles the plugin into the test bundle instead of loading
   the app. `Example/BrowserPreview` runs the same demo page against the mock, and
-  `Example/BrowserPreview/greeting.d.ts` types the plugin.
+  `Example/BrowserPreview/greeting.d.ts` types the plugin. The previous test target was hosted by the app and
+  linked a second copy of the package, so errors thrown by the plugin reached the harness as `internal_error`
+  without their message; its assertions were too weak to notice.
+- Documentation: Testing Bridge Plugins explains how to avoid a second copy of the package when the plugins
+  live in an app target: compile them into a test target without a host app, or move them into their own
+  package or framework.
 
 ## [0.3.0] - 2026-12-14
 
