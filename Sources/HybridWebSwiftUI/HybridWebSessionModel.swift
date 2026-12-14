@@ -4,8 +4,17 @@ import Observation
 
 /// Publishes a session's state to SwiftUI views through Observation, on iOS 17 and later.
 ///
-/// Behaves like `HybridWebSessionObject`: keep it in a `@State` and, by default, it closes the session
-/// when it is released.
+/// Behaves like `HybridWebSessionObject`: by default it closes the session when it is released.
+///
+/// Unlike `@StateObject`, `@State var model = HybridWebSessionModel(session: session)` evaluates its
+/// initial value every time the parent re-creates the view, and each discarded instance closes the
+/// session on release. Build the model once instead, in one of two ways:
+/// - Create it in a model owned by a parent, which holds it for as long as the session is shown.
+/// - Declare `@State private var model: HybridWebSessionModel?` and create it in `.task` or
+///   `.onAppear` when it is `nil`.
+///
+/// Exactly one state object per session may close it; a session that several owners share must be
+/// wrapped with `closesSessionOnRelease: false`.
 @available(iOS 17.0, *)
 @MainActor
 @Observable

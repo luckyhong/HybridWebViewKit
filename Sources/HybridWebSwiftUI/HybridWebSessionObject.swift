@@ -3,8 +3,10 @@ import HybridWebRuntime
 
 /// Publishes a session's state to SwiftUI views through `ObservableObject`.
 ///
-/// Create one per session and keep it in a `@StateObject`. By default the object closes the session
-/// when it is released, so the session lives exactly as long as the view that owns it.
+/// Keep it in a `@StateObject`: that property wrapper evaluates its initializer once, so the object
+/// lives as long as the view. By default the object closes the session when it is released, so the
+/// session lives exactly as long as the view that owns it. Exactly one state object per session may
+/// close it; a session that several owners share must be wrapped with `closesSessionOnRelease: false`.
 @MainActor
 public final class HybridWebSessionObject: ObservableObject {
     /// The session whose state this object publishes.
