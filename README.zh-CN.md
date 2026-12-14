@@ -194,6 +194,7 @@ const off = HybridWeb.on('greeting.changed', (data) => console.log(data));
 失败的调用以 `HybridWebError` reject，`code` 稳定不变（`not_authorized`、`invalid_params`、`timeout` 等）。
 在 App 之外 `HybridWeb.isAvailable` 为 `false`，所有调用以 `unsupported` reject，同一页面在普通浏览器中也能运行。
 TypeScript 类型声明见 [`JavaScript/types/hybridweb.d.ts`](JavaScript/types/hybridweb.d.ts)。
+没有 App 时，可用 [`JavaScript/mock/hybridweb-mock.js`](JavaScript/mock/hybridweb-mock.js) 在桌面浏览器中模拟原生侧，示例见 [`Example/BrowserPreview`](Example/BrowserPreview)。
 
 访问规则决定「哪些页面」可以调用「哪些方法」；「仅登录用户可用」这类业务规则，通过 `HybridWebBridgeAuthorizing` 接入。
 

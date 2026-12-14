@@ -52,6 +52,85 @@ const unsubscribe = HybridWeb.on('app.visibility', ({ visible }) => {
 unsubscribe();
 ```
 
+### Develop in a desktop browser
+
+`JavaScript/mock/hybridweb-mock.js` fakes the native side of the bridge, so a page that uses the SDK runs in
+an ordinary browser with replies you define. Only the transport is faked: the real SDK runs on top of it, so
+the handshake, retries and event filtering behave as in the app. Types are in
+`JavaScript/types/hybridweb-mock.d.ts`.
+
+The mock must be installed before the SDK loads, because the SDK detects its transport once at load time.
+With script tags, load the mock, install it, then load the SDK:
+
+```html
+<script src="hybridweb-mock.js"></script>
+<script>
+  HybridWebMock.install({ events: ['greeting.changed'] })
+    .handle('greeting.hello', ({ name }) => ({ text: `Hello, ${name}!`, count: 1 }));
+</script>
+<script src="hybridweb-bridge.js"></script>
+```
+
+With a bundler, import the mock and call `install()` before anything imports the SDK. If the SDK has already
+loaded, `install()` throws. Installing a second time is refused with a console warning and does not
+change the first installation: reload the page to start over.
+
+```js
+const mock = HybridWebMock.install({ events: ['app.visibility'] });
+mock.handle('app.getInfo', () => ({ appName: 'Demo' }), { latency: 300 });
+mock.fail('clipboard.readText', 'permission_denied');
+mock.deny('share.open');                       // missing from the handshake, calls answer not_authorized
+mock.emit('app.visibility', { visible: false });
+mock.simulateNavigation();                     // pending calls answer cancelled, the SDK shakes hands again
+```
+
+A handler receives the parameters and a context (`id`, `method`, `origin`, `isMainFrame`) and returns the
+result, or a promise of it. Results are JSON-encoded and decoded, so the SDK sees a copy. To fail with a
+specific code, throw `HybridWebMock.error('invalid_params', 'Parameter is empty')`, also from an async
+handler; any other error becomes `internal_error`. Methods without a handler answer `method_not_found`.
+`mock.calls` lists the calls received so far, as copies and without the handshake.
+
+Options of `install()`:
+
+- `events`: the events the page may subscribe to. `emit()` returns `false` and logs a warning for an event
+  that is not declared, before the page has shaken hands, when the SDK is not loaded, or when the data is
+  not JSON-encodable.
+- `latency`: milliseconds before every call reply, not before the handshake. `handle()` can set it per method;
+  only methods registered with `handle()` take a per-method latency.
+- `requestTimeout`: milliseconds from receiving a call until the reply is `timeout`, latency included.
+  Defaults to 30000, like the app.
+- `maxMessageBytes`: calls larger than this, and larger results, answer `payload_too_large`. Oversized
+  calls are not recorded in `calls`.
+- `version` and `handshakeError`: negotiate another protocol version, or make the handshake fail.
+- `methods`: handlers registered at install time.
+
+Options that must be numbers throw a `TypeError` when they are not.
+
+The mock only installs where it cannot be confused with the app. By default it accepts `localhost`,
+`127.0.0.1`, `[::1]`, `*.localhost`, `*.test` and `file:` pages. Add other hosts, for example a staging name
+on `example.com`, with `allowedHosts`, which matches the host name exactly. Elsewhere, and inside any
+`WKWebView` that has `webkit.messageHandlers`, `install()` does nothing and returns a controller whose
+`installed` is `false`, so a production page that still includes the mock is not affected.
+
+In Node tests, load the mock and the SDK with the `vm` module. Give every test file its own context:
+the SDK defines `HybridWeb` once per global environment, so a shared context cannot be reinstalled.
+
+The repository has a runnable page in `Example/BrowserPreview/`. From the repository root run
+`python3 -m http.server`, then open `http://localhost:8000/Example/BrowserPreview/`. The page is not part of
+the demo app's resources.
+
+#### Differences from the app
+
+The mock answers what you tell it to. It does not model:
+
+- rate limiting or the limit on concurrent calls;
+- subframes and cross-origin grants: every call comes from a main frame of the page's own origin;
+- access rules: use `deny()` to see what a page does without a method;
+- the automatic `rejected_by_host` replies that business rules cause; use `fail()` to produce them;
+- what a plugin really does, such as showing a sheet or reading the device.
+
+Test against the app before you ship.
+
 ### Error codes
 
 Failed calls reject with `HybridWebError`. Branch on `code`; `message` is meant for developers.

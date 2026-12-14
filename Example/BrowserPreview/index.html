@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hybrid page (browser preview)</title>
+<style>
+  :root { color-scheme: light; }
+  body { font: -apple-system-body; margin: 16px; line-height: 1.4; }
+  h1 { font: -apple-system-title2; margin: 0 0 4px; }
+  section { margin: 20px 0; }
+  h2 { font: -apple-system-headline; margin: 0 0 8px; }
+  button { font: -apple-system-body; margin: 4px 6px 4px 0; padding: 8px 12px; border-radius: 8px;
+           border: 1px solid #c7c7cc; background: #f2f2f7; color: #007aff; }
+  input { font: -apple-system-body; padding: 8px; border-radius: 8px; border: 1px solid #c7c7cc; width: 60%; }
+  pre { background: #f2f2f7; padding: 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-word;
+        font: 13px ui-monospace, monospace; max-height: 240px; overflow: auto; }
+</style>
+</head>
+<body>
+<aside id="mock-banner" style="background:#fff8e1;border:1px solid #f0d98a;border-radius:8px;padding:10px;margin:0 0 16px;font:13px/1.4 system-ui,sans-serif">
+  <strong>Browser preview with the HybridWeb mock.</strong> From the repository root run
+  <code>python3 -m http.server</code>, then open <code>http://localhost:8000/Example/BrowserPreview/</code>.
+  Replies are fake; nothing here talks to a device.
+  <div style="margin-top:6px">
+    <button id="sim-visibility" type="button">emit app.visibility</button>
+    <button id="sim-button" type="button">emit navigation.buttonTapped (refresh)</button>
+    <button id="sim-navigate" type="button">simulateNavigation()</button>
+  </div>
+</aside>
+<h1>Hybrid page</h1>
+<p id="status">Waiting for the bridge…</p>
+
+<section>
+  <h2>Built-in plugins</h2>
+  <button data-call="app.getInfo">app.getInfo</button>
+  <button data-call="ui.toast" data-params='{"message":"Hello from the page"}'>ui.toast</button>
+  <button data-call="ui.confirm" data-params='{"title":"Confirm","message":"Continue?"}'>ui.confirm</button>
+  <button data-call="haptics.notification" data-params='{"type":"success"}'>haptics</button>
+  <button data-call="share.open" data-params='{"text":"Shared from a hybrid page","url":"https://www.swift.org"}'>share.open</button>
+  <button id="storage">storage.set + get</button>
+  <button id="buttons">navigation.setButtons</button>
+</section>
+
+<section>
+  <h2>Custom plugin</h2>
+  <input id="name" value="Ada" aria-label="Name">
+  <button id="hello">greeting.hello</button>
+  <p id="count">greeting.changed: no events yet</p>
+</section>
+
+<section>
+  <h2>Refused calls</h2>
+  <button data-call="clipboard.readText">clipboard.readText (not granted)</button>
+  <button data-call="greeting.hello" data-params='{"name":"   "}'>greeting.hello (invalid params)</button>
+  <button data-call="unknown.method">unknown.method</button>
+</section>
+
+<pre id="log"></pre>
+
+<script src="../../JavaScript/mock/hybridweb-mock.js"></script>
+<script>
+  // The mock must be installed before the SDK loads. Handlers mimic the replies of the app's plugins:
+  // GreetingPlugin in Example/HybridWebDemo/Demos/HybridDemo.swift and the built-in capability plugins.
+  const mock = HybridWebMock.install({
+    events: ['greeting.changed', 'navigation.buttonTapped', 'app.visibility'],
+    latency: 150,
+  });
+
+  let greetingCount = 0;
+  const storage = new Map();
+
+  mock
+    .handle('app.getInfo', () => ({
+      appName: 'HybridWeb Demo',
+      appVersion: '1.0',
+      appBuild: '1',
+      osName: 'iOS',
+      osVersion: '18.3',
+      languages: ['en-US'],
+      colorScheme: 'light',
+      safeArea: { top: 59, left: 0, bottom: 34, right: 0 },
+      isVisible: true,
+    }))
+    .handle('ui.toast', () => null)
+    .handle('ui.confirm', () => ({ confirmed: true }))
+    .handle('haptics.notification', () => null)
+    .handle('share.open', () => ({ completed: true }))
+    .handle('storage.set', ({ key, value }) => {
+      storage.set(key, value);
+      return null;
+    })
+    .handle('storage.get', ({ key }) => ({ value: storage.has(key) ? storage.get(key) : null }))
+    .handle('navigation.setButtons', () => null)
+    .handle('greeting.hello', ({ name }) => {
+      const trimmed = typeof name === 'string' ? name.trim() : '';
+      if (!trimmed) throw HybridWebMock.error('invalid_params', "Parameter 'name' is empty");
+      greetingCount += 1;
+      const count = greetingCount;
+      setTimeout(() => mock.emit('greeting.changed', { count }), 0);
+      return { text: `Hello, ${trimmed}!`, count };
+    })
+    // The app does not grant these to the page, so the real replies are not_authorized.
+    .deny('clipboard.readText')
+    .deny('unknown.method');
+
+  document.getElementById('sim-visibility').addEventListener('click', () => mock.emit('app.visibility', { visible: true }));
+  document.getElementById('sim-button').addEventListener('click', () => mock.emit('navigation.buttonTapped', { id: 'refresh' }));
+  document.getElementById('sim-navigate').addEventListener('click', () => {
+    mock.simulateNavigation();
+    greetingCount = 0; // GreetingPlugin resets its counter when the document changes.
+  });
+</script>
+<script src="../../JavaScript/src/hybridweb-bridge.js"></script>
+<script>
+  // Mirrors the script in Example/HybridWebDemo/Resources/hybrid.html. Keep the two in sync.
+  const log = document.getElementById('log');
+  const show = (label, value) => {
+    log.textContent = `${label}\n${JSON.stringify(value, null, 2)}\n\n` + log.textContent;
+  };
+
+  async function call(method, params) {
+    try {
+      show(`✔ ${method}`, await HybridWeb.call(method, params));
+    } catch (error) {
+      show(`✘ ${method}`, { code: error.code, message: error.message });
+    }
+  }
+
+  async function start() {
+    const status = document.getElementById('status');
+    if (!window.HybridWeb || !HybridWeb.isAvailable) {
+      status.textContent = 'Not running inside the app: the bridge is unavailable.';
+      return;
+    }
+    try {
+      const info = await HybridWeb.ready();
+      status.textContent = `Bridge ${info.version}: ${info.methods.length} methods, ${info.events.length} events granted.`;
+    } catch (error) {
+      status.textContent = `Handshake failed: ${error.code}`;
+      return;
+    }
+
+    document.querySelectorAll('[data-call]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const params = button.dataset.params ? JSON.parse(button.dataset.params) : undefined;
+        call(button.dataset.call, params);
+      });
+    });
+
+    document.getElementById('storage').addEventListener('click', async () => {
+      await call('storage.set', { key: 'lastVisit', value: new Date().toISOString() });
+      await call('storage.get', { key: 'lastVisit' });
+    });
+
+    document.getElementById('buttons').addEventListener('click', () => {
+      call('navigation.setButtons', { buttons: [{ id: 'refresh', systemImage: 'arrow.clockwise' }] });
+    });
+
+    document.getElementById('hello').addEventListener('click', () => {
+      call('greeting.hello', { name: document.getElementById('name').value });
+    });
+
+    HybridWeb.on('greeting.changed', ({ count }) => {
+      document.getElementById('count').textContent = `greeting.changed: count is ${count}`;
+    });
+    HybridWeb.on('navigation.buttonTapped', ({ id }) => {
+      show('navigation.buttonTapped', { id });
+      if (id === 'refresh') location.reload();
+    });
+    HybridWeb.on('app.visibility', (data) => show('app.visibility', data));
+  }
+
+  start();
+</script>
+</body>
+</html>
