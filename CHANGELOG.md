@@ -5,20 +5,6 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
-### Changed
-- The JavaScript package is now named `hybridweb-bridge` (it was `@hybridweb/bridge` and `private`, so it was
-  never published) and is ready to publish: `exports` for `hybridweb-bridge` and `hybridweb-bridge/mock`, a
-  `LICENSE`, and a check (`JavaScript/scripts/check-npm-package.mjs`, run in CI) that the version equals the
-  SDK's, that the files exist and that `npm pack` lists exactly the intended files. Its version follows
-  `SDK_VERSION`, which is now 1.1.0; the first npm release is 1.1.0.
-- `HybridWeb.call`, `on` and `has` are typed per built-in method: parameters are checked and results are no
-  longer `unknown` (`types/builtin-plugins.d.ts`, via the global interfaces `HybridWebMethodMap` and
-  `HybridWebEventMap`). This tightens the types: a call to a built-in method with wrong or missing parameters
-  that compiled before is now an error. `HybridWeb.call<Result>('ns.method', params)` with an explicit result
-  type bypasses the per-method typing, also for declared names, so code written against the 1.0 types keeps
-  compiling. Host plugins are typed by declaration merging; see the JavaScript SDK article.
-- The bundled SDK reports `sdkVersion` 1.1.0. The field is informational and does not affect negotiation.
-
 ### Added
 - JavaScript browser mock `JavaScript/mock/hybridweb-mock.js` (`HybridWebMock`, types in
   `JavaScript/types/hybridweb-mock.d.ts`): fakes the native transport so pages that use the SDK run in a
@@ -163,8 +149,35 @@ All notable changes to this package are documented here. The project follows
 - Documentation and Example: a Testing Bridge Plugins article, a test section in Writing Plugins, and
   `HybridWebDemoTests` in the Example project, which tests the demo's `GreetingPlugin` with the harness.
   The package's own storage and navigation plugin tests now use the harness.
+- The JavaScript SDK is ready to publish on npm as `hybridweb-bridge` 1.1.0 (the package version follows
+  `SDK_VERSION` and is independent of the Swift package). It ships the SDK (`hybridweb-bridge`), the browser
+  mock (`hybridweb-bridge/mock`), their TypeScript declarations (also for TypeScript 5 projects on
+  `moduleResolution: node`, through `typesVersions`) and a `LICENSE`. Both entry points are plain scripts that
+  define globals (`HybridWeb`, `HybridWebMock`) and export nothing, so they load with `import` and `require`;
+  the package exports types only. `JavaScript/scripts/check-npm-package.mjs`, run in CI and before publishing,
+  checks that the version equals the SDK's, that every referenced file exists and that `npm pack` lists
+  exactly the intended files. The package was named `@hybridweb/bridge` and `private` before, so it was never
+  published.
+- Per-method TypeScript types for the built-in plugins (`JavaScript/types/builtin-plugins.d.ts`): every built-in
+  method and event with its parameters, result or data, in the global interfaces `HybridWebMethodMap` and
+  `HybridWebEventMap`. Host plugins add theirs by declaration merging; see the JavaScript SDK article. New
+  exported types: `HybridWebMethodMap`, `HybridWebEventMap`, `HybridWebCallArgs`, `HybridWebUndeclared`,
+  `HybridWebImage`, `HybridWebNetworkStatus`, `HybridWebSafeArea` and `HybridWebNavigationButton`. The globals
+  `HybridWeb` and `HybridWebMock` are declared next to `window.HybridWeb` and `window.HybridWebMock`.
+  `JavaScript/scripts/check-types.mjs` and a Swift test read the same manifest
+  (`Tests/HybridWebCapabilitiesTests/Fixtures/BuiltInPlugins.json`), so the typed names stay equal to the
+  plugins' real methods and events.
 
 ### Changed
+- `HybridWeb.call`, `on` and `has`, and the mock's `handle`, are typed per built-in method: parameters are
+  checked and results are no longer `unknown`. This tightens the types: a call to a built-in method with wrong
+  or missing parameters, or a mock handler with the wrong result, that compiled before is now an error. An
+  explicit type argument, as in `HybridWeb.call<Result>('ns.method', params)`, `on<Data>(…)` or
+  `handle<Result>(…)`, bypasses the per-method typing, also for declared names; for `call` and `on` this keeps
+  code written against the 1.0 types compiling.
+- `HybridWebError` is exported from the declarations as a type only. They declared a class export before,
+  which the SDK file never provided; test errors with `error instanceof HybridWeb.HybridWebError`.
+- The bundled SDK reports `sdkVersion` 1.1.0. The field is informational and does not affect negotiation.
 - After `HybridWebSession.close()`, the web view keeps an internal navigation delegate that cancels every
   navigation action, navigation response and authentication challenge for as long as the session exists.
   Before, the closed session removed its navigation delegate, so a load started on the web view afterwards

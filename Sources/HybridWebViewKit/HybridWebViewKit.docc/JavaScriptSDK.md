@@ -85,6 +85,17 @@ The package's declarations describe every method and event of the built-in plugi
 are the keys of two global interfaces, `HybridWebMethodMap` and `HybridWebEventMap`. A repository check keeps
 them equal to the plugins' real methods and events.
 
+TypeScript loads the declarations when a module imports `hybridweb-bridge` (or `hybridweb-bridge/mock`). A page
+that uses the injected SDK and never imports the package names them instead, with
+`/// <reference types="hybridweb-bridge" />` (and `/// <reference types="hybridweb-bridge/mock" />` where the
+mock is used) at the top of a source file, or for the whole project with
+`"types": ["hybridweb-bridge", "hybridweb-bridge/mock"]` in `compilerOptions` of `tsconfig.json` or
+`jsconfig.json`. The `jsconfig.json` route also covers plain scripts checked with `// @ts-check`.
+
+The package exports types only, because the SDK file defines globals and has no module exports:
+`import type { HybridWebError } from 'hybridweb-bridge'` works for annotations, but at runtime the class exists
+only as `HybridWeb.HybridWebError`. Test errors with `error instanceof HybridWeb.HybridWebError`.
+
 Add the methods and events of your own plugins by declaration merging, in a declaration file next to your page
 scripts:
 
@@ -108,8 +119,10 @@ still accepted and resolves to `unknown`. The demo page's declaration is
 
 An explicit result type, as in `HybridWeb.call<Result>('ns.method', params)`, bypasses the per-method typing,
 also for declared names: the parameters are then not checked and the result is `Result`. This keeps code
-written against the 1.0 declarations compiling. Omit the type argument to get the checked form. A misspelled
-built-in name is not reported either, because an undeclared name is taken for a method of a host plugin.
+written against the 1.0 declarations compiling. Omit the type argument to get the checked form.
+`HybridWeb.on<Data>('ns.event', …)` and the mock's `handle<Result>('ns.method', …)` work the same way.
+A misspelled built-in name is not reported either, because an undeclared name is taken for a method of a host
+plugin.
 
 ### Develop in a desktop browser
 
@@ -156,7 +169,7 @@ import 'hybridweb-bridge';                        // then the SDK finds the fake
 
 ```js
 const mock = HybridWebMock.install({ events: ['app.visibility'] });
-mock.handle('app.getInfo', () => ({ appName: 'Demo' }), { latency: 300 });
+mock.handle('storage.get', ({ key }) => ({ value: key === 'name' ? 'Ada' : null }), { latency: 300 });
 mock.fail('clipboard.readText', 'permission_denied');
 mock.deny('share.open');                       // missing from the handshake, calls answer not_authorized
 mock.emit('app.visibility', { visible: false });
@@ -170,8 +183,11 @@ shakes hands again: call `simulateNavigation()`, and the SDK repeats the handsha
 everything before the SDK loads.
 
 A handler receives the parameters and a context (`id`, `method`, `origin`, `isMainFrame`) and returns the
-result, or a promise of it. Results are JSON-encoded and decoded, so the SDK sees a copy. To fail with a
-specific code, throw `HybridWebMock.error('invalid_params', 'Parameter is empty')`, also from an async
+result, or a promise of it. For a declared method, TypeScript checks the handler's parameters and result
+against the declaration, so `handle('app.getInfo', …)` must return a complete `app.getInfo` result. To answer
+with part of a result, pass the result type explicitly:
+`mock.handle<{ appName: string }>('app.getInfo', () => ({ appName: 'Demo' }))`. Results are JSON-encoded and
+decoded, so the SDK sees a copy. To fail with a specific code, throw `HybridWebMock.error('invalid_params', 'Parameter is empty')`, also from an async
 handler; any other error becomes `internal_error`. Methods without a handler answer `method_not_found`.
 `mock.calls` lists the calls received so far, as copies and without the handshake.
 

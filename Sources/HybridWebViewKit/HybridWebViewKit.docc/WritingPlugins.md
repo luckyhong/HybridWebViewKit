@@ -151,7 +151,7 @@ declare global {
     'greeting.hello': { params: { name: string }; result: { text: string } };
   }
   interface HybridWebEventMap {
-    'greeting.changed': { count: number };
+    'greeting.changed': { name: string };
   }
 }
 export {};

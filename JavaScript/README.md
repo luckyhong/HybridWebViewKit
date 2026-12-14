@@ -34,10 +34,30 @@ on the app. Test for a method with `HybridWeb.has('namespace.method')` after `re
 
 ## Types
 
-The declarations (`types/hybridweb.d.ts`) are found automatically. They describe every built-in plugin method
-and event, so `HybridWeb.call('storage.get', { key: 'a' })` checks the parameters and returns
-`{ value: string | null }`, and `HybridWeb.on('app.visibility', …)` types the event data. The names that are
-typed are listed in the global interfaces `HybridWebMethodMap` and `HybridWebEventMap`.
+The declarations (`types/hybridweb.d.ts`) describe every built-in plugin method and event, so
+`HybridWeb.call('storage.get', { key: 'a' })` checks the parameters and returns `{ value: string | null }`, and
+`HybridWeb.on('app.visibility', …)` types the event data. The names that are typed are listed in the global
+interfaces `HybridWebMethodMap` and `HybridWebEventMap`.
+
+TypeScript loads them when a module imports `hybridweb-bridge` (or `hybridweb-bridge/mock`). A page that uses the
+injected SDK and never imports the package has to name them, either in a source file:
+
+```ts
+/// <reference types="hybridweb-bridge" />
+// Only in files that use the mock:
+/// <reference types="hybridweb-bridge/mock" />
+```
+
+or for the whole project, in `compilerOptions` of `tsconfig.json` or `jsconfig.json` (this also covers plain
+scripts checked with `// @ts-check`):
+
+```json
+{ "compilerOptions": { "types": ["hybridweb-bridge", "hybridweb-bridge/mock"] } }
+```
+
+The package exports types only; the SDK file defines globals and has no module exports.
+`import type { HybridWebError } from 'hybridweb-bridge'` works for annotations, but the class exists at runtime
+only as `HybridWeb.HybridWebError`, so test errors with `error instanceof HybridWeb.HybridWebError`.
 
 Methods of your own plugins are typed by declaration merging. Put a declaration file next to your page scripts:
 
@@ -64,7 +84,7 @@ undeclared method of a host plugin, so a typo in a built-in name is not reported
 **Explicit result types.** `HybridWeb.call<Result>('ns.method', params)` with an explicit `Result` bypasses the
 per-method typing, also for declared names. The parameters are then `unknown` and the result is `Result`. It
 keeps code that was written against the 1.0 types compiling; prefer the typed form (omit `Result`) for new code.
-`HybridWeb.on<Data>('ns.event', …)` works the same way.
+`HybridWeb.on<Data>('ns.event', …)` and the mock's `handle<Result>('ns.method', …)` work the same way.
 
 ## Browser mock
 
@@ -86,6 +106,10 @@ HybridWebMock.install({ events: ['greeting.changed'] })
 import './mock-setup.js';       // first: installs the mock
 import 'hybridweb-bridge';      // then the SDK finds the fake transport
 ```
+
+For a declared method, `handle()` checks the handler's parameters and its result against the declaration. To
+answer with part of a result, pass the result type:
+`handle<{ appName: string }>('app.getInfo', () => ({ appName: 'Demo' }))`.
 
 Without a bundler, load the files directly: `mock/hybridweb-mock.js`, an inline `HybridWebMock.install({ … })`
 script, then `src/hybridweb-bridge.js`, in that order.
