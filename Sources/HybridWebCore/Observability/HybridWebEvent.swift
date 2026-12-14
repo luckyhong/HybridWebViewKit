@@ -50,16 +50,23 @@ public enum HybridWebPopupEvent: Sendable, Equatable {
 }
 
 /// What happened to a sign-in handed to the system's authentication session, for diagnostics.
+///
+/// Recorded by `HybridWebExternalAuthenticator` (in `HybridWebCapabilities`) on the session that owns the
+/// sign-in: the session whose navigation was handed off, or its opener when that session is a popup.
+/// Nothing is recorded when the sign-in ends because that session closed.
 public enum HybridWebExternalAuthenticationEvent: Sendable, Equatable {
     /// The system authentication session started.
     case started
     /// Another sign-in was already running, so this one was not started.
     case busy
-    /// The callback URL arrived but could not be delivered to the web view.
+    /// The default handling did not load the callback URL: it was not an `http` or `https` URL of a
+    /// browser-mode session, nor a trusted origin of a hybrid-mode session (for example a custom-scheme
+    /// callback). Not recorded when the host handles results itself.
     case callbackDropped
     /// The person dismissed the system authentication session.
     case cancelled
-    /// The system authentication session failed.
+    /// The system authentication session failed or could not start, for example without a window to
+    /// present it from.
     case failed
 }
 
