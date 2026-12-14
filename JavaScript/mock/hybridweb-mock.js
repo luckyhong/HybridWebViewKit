@@ -7,7 +7,8 @@
  *
  * Loading this file only defines `HybridWebMock`; nothing happens until `HybridWebMock.install()` runs,
  * and it must run before the SDK is loaded because the SDK detects its transport once at load time.
- * `install()` refuses to do anything inside any WKWebView and on non-development hosts.
+ * `install()` refuses to do anything when `webkit.messageHandlers` exists (as in every hybrid session of the
+ * app) and on non-development hosts.
  *
  * Plain ES2017 without dependencies. Types: `types/hybridweb-mock.d.ts`.
  */
@@ -19,6 +20,8 @@
   var DEFAULT_VERSION = '1.0';
   var DEFAULT_REQUEST_TIMEOUT = 30000;
   var DEFAULT_MAX_MESSAGE_BYTES = 1048576;
+  /** Same pattern as the SDK's `METHOD_PATTERN`: `namespace.name`; also used for event names. */
+  var METHOD_PATTERN = /^[a-z][A-Za-z0-9]{0,31}\.[a-z][A-Za-z0-9]{0,63}$/;
 
   /** Details of errors created with `HybridWebMock.error`, keyed by the Error object. */
   var mockErrors = new WeakMap();
@@ -37,11 +40,34 @@
     }
   }
 
+  /** The message text of a failure: `String(message)`, empty for `undefined` and `null`. */
+  function messageText(message) {
+    return message === undefined || message === null ? '' : String(message);
+  }
+
+  /** Throws a `TypeError` unless `details` can be sent as JSON (`undefined` means no details). */
+  function checkDetails(details) {
+    if (details === undefined) {
+      return;
+    }
+    var text;
+    try {
+      text = JSON.stringify(details);
+    } catch (encodingError) {
+      text = undefined;
+    }
+    if (typeof text !== 'string') {
+      throw new TypeError('HybridWebMock: details must be JSON-encodable');
+    }
+  }
+
   /** Creates the error a handler throws to answer with a specific failure. */
   function error(code, message, details) {
-    var failure = new Error(message || code);
+    checkDetails(details);
+    var text = messageText(message);
+    var failure = new Error(text || String(code));
     failure.name = 'HybridWebMockError';
-    mockErrors.set(failure, { code: String(code), message: message || '', details: details });
+    mockErrors.set(failure, { code: String(code), message: text, details: details });
     return failure;
   }
 
@@ -161,7 +187,9 @@
     }
     var allowedHosts = Array.isArray(options.allowedHosts) ? options.allowedHosts : [];
     var hostname = String(location.hostname || '');
-    var allowed = location.protocol === 'file:' || isDevelopmentHost(hostname) || allowedHosts.indexOf(hostname) !== -1;
+    var lowerHost = hostname.toLowerCase();
+    var allowed = location.protocol === 'file:' || isDevelopmentHost(hostname) ||
+      allowedHosts.some(function (host) { return String(host).toLowerCase() === lowerHost; });
     if (!allowed) {
       return refuse('host "' + hostname + '" is not a development host; pass allowedHosts to allow it.');
     }
@@ -172,8 +200,13 @@
       throw new TypeError('HybridWebMock: version must look like "1.0"');
     }
     var events = Array.isArray(options.events) ? options.events.slice().sort() : [];
+    events.forEach(function (name) {
+      if (typeof name !== 'string' || !METHOD_PATTERN.test(name)) {
+        throw new TypeError('HybridWebMock: event names must look like "namespace.event"');
+      }
+    });
     var latency = numberOption('latency', options.latency, 0, 0);
-    var requestTimeout = numberOption('requestTimeout', options.requestTimeout, DEFAULT_REQUEST_TIMEOUT, 0);
+    var requestTimeout = numberOption('requestTimeout', options.requestTimeout, DEFAULT_REQUEST_TIMEOUT, 1);
     var maxMessageBytes = numberOption('maxMessageBytes', options.maxMessageBytes, DEFAULT_MAX_MESSAGE_BYTES, 1);
     var origin = location.origin || (location.protocol + '//' + location.host);
 
@@ -181,12 +214,14 @@
     var registry = new Map();
     var calls = [];
     var handshaken = false;
+    /** Incremented by `simulateNavigation()`; events emitted before it are not delivered after it. */
+    var epoch = 0;
     /** Requests that have not been answered yet. */
     var pending = new Set();
 
     function register(method, entry) {
-      if (typeof method !== 'string' || method === '') {
-        throw new TypeError('HybridWebMock: method must be a non-empty string');
+      if (typeof method !== 'string' || !METHOD_PATTERN.test(method)) {
+        throw new TypeError('HybridWebMock: method must look like "namespace.name"');
       }
       registry.set(method, entry);
     }
@@ -304,7 +339,13 @@
         }, requestTimeout);
         var delay = entry && entry.kind === 'handler' && entry.options.latency !== undefined
           ? entry.options.latency : latency;
-        outcomeFor(message, entry).then(function (text) {
+        var outcome;
+        try {
+          outcome = outcomeFor(message, entry);
+        } catch (unexpected) {
+          outcome = Promise.reject(unexpected);
+        }
+        outcome.then(function (text) {
           if (request.done) {
             return;
           }
@@ -313,6 +354,10 @@
           } else {
             finish(text);
           }
+        }, function (unexpected) {
+          // Never leave a request unanswered: this is a mock bug, not something the page did.
+          log('warn', '[HybridWebMock] could not answer ' + message.method + ':', unexpected);
+          finish(failureReply(message.id, 'internal_error'));
         });
       });
     }
@@ -363,7 +408,8 @@
         return controller;
       },
       fail: function (method, code, message, details) {
-        register(method, { kind: 'fail', code: String(code), message: message, details: details });
+        checkDetails(details);
+        register(method, { kind: 'fail', code: String(code), message: messageText(message), details: details });
         return controller;
       },
       deny: function (method) {
@@ -371,8 +417,7 @@
         return controller;
       },
       emit: function (event, data) {
-        var receive = win[RECEIVER_NAME];
-        if (typeof receive !== 'function') {
+        if (typeof win[RECEIVER_NAME] !== 'function') {
           log('warn', '[HybridWebMock] emit("' + event + '") dropped: the SDK is not loaded.');
           return false;
         }
@@ -391,13 +436,25 @@
           log('warn', '[HybridWebMock] emit("' + event + '") dropped: data is not JSON-encodable.');
           return false;
         }
-        receive(text);
+        if (utf8Length(text) > maxMessageBytes) {
+          log('warn', '[HybridWebMock] emit("' + event + '") dropped: the message exceeds maxMessageBytes.');
+          return false;
+        }
+        // Like the app, deliver in a later task, and not at all if the page navigated in between.
+        var emittedIn = epoch;
+        setTimeout(function () {
+          var current = win[RECEIVER_NAME];
+          if (epoch === emittedIn && handshaken && typeof current === 'function') {
+            current(text);
+          }
+        }, 0);
         return true;
       },
       simulateNavigation: function () {
         // Calls of the old document are answered cancelled; the new document has to shake hands again.
         Array.from(pending).forEach(function (request) { request.cancel(); });
         handshaken = false;
+        epoch += 1;
       },
       get calls() {
         return calls.map(function (call) { return { id: call.id, method: call.method, params: copy(call.params) }; });

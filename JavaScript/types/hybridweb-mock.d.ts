@@ -5,18 +5,18 @@ import type { HybridWebErrorCode } from './hybridweb';
 export interface HybridWebMockOptions {
   /**
    * Hosts, besides the development hosts, where the mock may be installed. Matched exactly against the
-   * host name. By default only localhost, 127.0.0.1, [::1], *.localhost, *.test and file: pages qualify.
+   * host name, ignoring case. By default only localhost, 127.0.0.1, [::1], *.localhost, *.test and file: pages qualify.
    */
   allowedHosts?: string[];
   /** The protocol version negotiated in the handshake. Defaults to '1.0'. When the SDK does not speak its major version, calls fail with version_mismatch. */
   version?: string;
   /** Makes the handshake itself fail with this code, for example 'version_mismatch'. */
   handshakeError?: HybridWebErrorCode;
-  /** Events the page may subscribe to, as `namespace.event`. */
+  /** Events the page may subscribe to, as `namespace.event`; anything else throws a `TypeError`. */
   events?: string[];
   /** Delay in milliseconds before every call reply (the handshake is not delayed). Defaults to 0. Can also be set per method, see `handle()`. */
   latency?: number;
-  /** Milliseconds from receiving a call until the reply is `timeout`, latency included. Defaults to 30000, like the app. */
+  /** Milliseconds (at least 1) from receiving a call until the reply is `timeout`, latency included. Defaults to 30000, like the app. */
   requestTimeout?: number;
   /** Byte limit of one message. Defaults to 1048576. Larger calls, and larger results, are answered with `payload_too_large`. */
   maxMessageBytes?: number;
@@ -40,13 +40,32 @@ export type HybridWebMockHandler = (params: unknown, context: HybridWebMockConte
 export interface HybridWebMockController {
   /** `false` when installation was refused (for example inside a WKWebView or on a non-development host). */
   readonly installed: boolean;
-  /** Registers or replaces a handler. */
+  /**
+   * Registers or replaces a handler. `method` must look like `namespace.name`, otherwise a `TypeError` is thrown.
+   * The SDK shakes hands as it loads: a method registered afterwards can be called but is not listed by
+   * `HybridWeb.ready()` or `has()` until the page shakes hands again (after `simulateNavigation()`, at the page's
+   * next call). Register everything before the SDK loads.
+   */
   handle(method: string, handler: HybridWebMockHandler, options?: { latency?: number }): this;
-  /** Makes a method always fail: it is listed in the handshake, and calls answer with this error (for example rejected_by_host or permission_denied). */
+  /**
+   * Makes a method always fail: it is listed in the handshake, and calls answer with this error (for example
+   * rejected_by_host or permission_denied). Throws a `TypeError` when `details` is not JSON-encodable. `message`
+   * is converted with `String()`. Like `handle()`, it is only listed after the next handshake when registered
+   * after the SDK loaded.
+   */
   fail(method: string, code: HybridWebErrorCode, message?: string, details?: unknown): this;
-  /** Simulates access rules that do not grant the method: it is missing from the handshake and calls answer not_authorized. */
+  /**
+   * Simulates access rules that do not grant the method: it is missing from the handshake and calls answer
+   * not_authorized. When registered after the SDK loaded, `HybridWeb.has()` still reports the method until the
+   * page shakes hands again (after `simulateNavigation()`, at the page's next call).
+   */
   deny(method: string): this;
-  /** Sends an event through the receiver the SDK defines. Returns false (with a console warning) when the SDK is not loaded, the event is not declared, the page has not shaken hands yet, or the data is not JSON-encodable. */
+  /**
+   * Sends an event through the receiver the SDK defines. Returns false (with a console warning) when the SDK is
+   * not loaded, the event is not declared, the page has not shaken hands yet, the data is not JSON-encodable, or
+   * the message exceeds `maxMessageBytes`. Events arrive asynchronously, as in the app: `emit` returns at once and
+   * the listeners run in a later task; an event is dropped if `simulateNavigation()` runs before delivery.
+   */
   emit(event: string, data?: unknown): boolean;
   /** Simulates the page loading a new document: pending calls answer cancelled, the handshake is void and the SDK shakes hands again on its next call. */
   simulateNavigation(): void;
@@ -58,7 +77,10 @@ export interface HybridWebMockController {
 export interface HybridWebMockStatic {
   /** Installs the fake transport. Must run before the SDK loads. */
   install(options?: HybridWebMockOptions): HybridWebMockController;
-  /** Creates the error a handler throws to answer with a failure of the given code. */
+  /**
+   * Creates the error a handler throws to answer with a failure of the given code. Throws a `TypeError` when
+   * `details` is not JSON-encodable (BigInt, cycles, a function); `message` is converted with `String()`.
+   */
   error(code: HybridWebErrorCode, message?: string, details?: unknown): Error;
 }
 

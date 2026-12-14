@@ -28,10 +28,28 @@ SDK runs in a desktop browser with replies you define. Install it before the SDK
 ```
 
 It installs only on `localhost`, `127.0.0.1`, `[::1]`, `*.localhost`, `*.test` and `file:` pages (more hosts via
-`allowedHosts`), never inside the app, and throws if the SDK loaded first. Reload the page to reinstall. A
+`allowedHosts`, matched ignoring case), never inside the app, and throws if the SDK loaded first. Reload the page
+to reinstall. Register handlers, failures and denials before the SDK loads: the SDK shakes hands as it loads,
+so methods registered later can be called but do not show up in `HybridWeb.ready()` or `has()` until
+`simulateNavigation()` makes the page shake hands again. Events are delivered asynchronously, as in the app. A
 runnable page is in `Example/BrowserPreview/`: run `python3 -m http.server` in the repository root and open
-`http://localhost:8000/Example/BrowserPreview/`. The mock does not model rate limits, subframes or access
-rules; see the "Develop in a desktop browser" section of the DocC article for the differences.
+`http://localhost:8000/Example/BrowserPreview/`. The mock does not model rate limits, the nesting depth limit,
+subframes or access rules; see the "Develop in a desktop browser" section of the DocC article for the differences.
+
+With a bundler, `import` declarations are hoisted, so `install()` and the SDK import must not share a module
+(the SDK would run first and `install()` would throw). Put the installation in its own file:
+
+```js
+// mock-setup.js
+import './mock/hybridweb-mock.js';
+HybridWebMock.install({ events: ['greeting.changed'] });
+```
+
+```js
+// main.js
+import './mock-setup.js';            // first: installs the mock
+import './src/hybridweb-bridge.js';  // then the SDK
+```
 
 ## Development
 

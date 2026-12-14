@@ -18,6 +18,8 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
  * but not installed.
  */
 function page({ url = 'http://localhost:8080/', webkit } = {}) {
+  // Timers that are scheduled and neither fired nor cleared.
+  const liveTimers = new Set();
   const location = new URL(url);
   const logs = { warn: [], info: [] };
   const window = { location };
@@ -27,8 +29,18 @@ function page({ url = 'http://localhost:8080/', webkit } = {}) {
   const context = vm.createContext({
     window,
     // Look the timers up on every call so `mock.timers` can replace them.
-    setTimeout: (...args) => setTimeout(...args),
-    clearTimeout: (...args) => clearTimeout(...args),
+    setTimeout: (callback, ...args) => {
+      const handle = setTimeout((...fired) => {
+        liveTimers.delete(handle);
+        return callback(...fired);
+      }, ...args);
+      liveTimers.add(handle);
+      return handle;
+    },
+    clearTimeout: (handle) => {
+      liveTimers.delete(handle);
+      clearTimeout(handle);
+    },
     console: {
       warn: (...args) => logs.warn.push(args),
       info: (...args) => logs.info.push(args),
@@ -38,6 +50,7 @@ function page({ url = 'http://localhost:8080/', webkit } = {}) {
   return {
     window,
     logs,
+    liveTimers: () => liveTimers.size,
     HybridWebMock: window.HybridWebMock,
     install: (options) => window.HybridWebMock.install(options),
     loadSdk: () => vm.runInContext(sdkSource, context),
@@ -46,6 +59,10 @@ function page({ url = 'http://localhost:8080/', webkit } = {}) {
     },
   };
 }
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+/** Lets the zero-delay timer that delivers events fire. */
+const delivered = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 /** A page with the mock installed (with `options`) and the SDK loaded. */
 function ready(options) {
@@ -90,6 +107,10 @@ test('allowedHosts allows a host by exact name only', () => {
   assert.equal(page({ url: 'https://example.com/' }).install({ allowedHosts: ['example.com'] }).installed, true);
   assert.equal(page({ url: 'https://sub.example.com/' }).install({ allowedHosts: ['example.com'] }).installed, false);
   assert.equal(page({ url: 'https://example.com.invalid/' }).install({ allowedHosts: ['example.com'] }).installed, false);
+});
+
+test('allowedHosts ignores case', () => {
+  assert.equal(page({ url: 'https://Dev.Example.com/' }).install({ allowedHosts: ['dev.EXAMPLE.com'] }).installed, true);
 });
 
 test('a page without location is refused', () => {
@@ -374,6 +395,8 @@ test('emit reaches declared events only once the page has shaken hands', async (
   p.HybridWeb.on('test.changed', (data) => seen.push(data));
   assert.equal(mock.emit('test.changed', { n: 1 }), true);
   assert.equal(mock.emit('test.other', 1), false);
+  assert.deepEqual(plain(seen), [], 'delivered asynchronously');
+  await delivered();
   assert.deepEqual(plain(seen), [{ n: 1 }]);
   mock.simulateNavigation();
   assert.equal(mock.emit('test.changed', 2), false, 'handshake voided');
@@ -387,6 +410,7 @@ test('emit hands the SDK the wire event; only subscribed listeners receive it', 
   p.HybridWeb.on('test.a', (data) => a.push(data));
   p.HybridWeb.on('test.b', (data) => b.push(data));
   assert.equal(p.mock.emit('test.a', { n: 1 }), true);
+  await delivered();
   assert.deepEqual([plain(a), b], [[{ n: 1 }], []]);
 });
 
@@ -399,6 +423,30 @@ test('emit with data that is not JSON-encodable returns false and warns without 
   cycle.self = cycle;
   assert.equal(p.mock.emit('test.a', cycle), false);
   assert.equal(p.logs.warn.length, before + 2);
+});
+
+test('an event is dropped when the page navigates before it is delivered', async () => {
+  const p = ready({ events: ['test.a'] });
+  await p.HybridWeb.ready();
+  const seen = [];
+  p.HybridWeb.on('test.a', (data) => seen.push(data));
+  assert.equal(p.mock.emit('test.a', 1), true);
+  p.mock.simulateNavigation();
+  await delivered();
+  assert.deepEqual(seen, []);
+});
+
+test('emit returns false and warns when the event message exceeds maxMessageBytes', async () => {
+  const p = ready({ events: ['test.a'], maxMessageBytes: 100 });
+  await p.HybridWeb.ready();
+  const seen = [];
+  p.HybridWeb.on('test.a', (data) => seen.push(data));
+  assert.equal(p.mock.emit('test.a', 'x'.repeat(200)), false);
+  assert.equal(p.logs.warn.length, 1);
+  assert.equal(p.mock.emit('test.a', '\u4e2d'.repeat(30)), false, 'counts bytes');
+  assert.equal(p.mock.emit('test.a', 'ok'), true);
+  await delivered();
+  assert.deepEqual(seen, ['ok']);
 });
 
 test('emit warns for each refusal', async () => {
@@ -526,28 +574,37 @@ test('a reply that arrives after the timeout is dropped and answers nothing twic
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const p = page();
   let release;
-  const mock = p.install({ requestTimeout: 10 });
+  const mock = p.install({ requestTimeout: 10, latency: 5 });
   mock.handle('test.slow', () => new Promise((resolve) => { release = resolve; }));
   const transport = p.window.webkit.messageHandlers.hybridWebBridge;
   await transport.postMessage(JSON.stringify({ type: 'handshake', id: 'h', versions: ['1.0'] }));
-  const reply = transport.postMessage(JSON.stringify({ type: 'request', id: 'r1', method: 'test.slow' }));
-  await new Promise((resolve) => setImmediate(resolve));
+  let replies = 0;
+  const reply = transport.postMessage(JSON.stringify({ type: 'request', id: 'r1', method: 'test.slow' }))
+    .then((text) => { replies += 1; return text; });
+  await flush();
+  assert.equal(p.liveTimers(), 1, 'the timeout timer');
   t.mock.timers.tick(10);
   assert.equal(JSON.parse(await reply).error.code, 'timeout');
+  assert.equal(p.liveTimers(), 0);
   release('late');
-  await new Promise((resolve) => setImmediate(resolve));
+  await flush();
+  // The late result must not start the latency timer or answer again.
+  assert.equal(p.liveTimers(), 0);
   t.mock.timers.tick(1000);
+  await flush();
+  assert.equal(replies, 1);
 });
 
 test('an answered call leaves no timer behind', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const p = ready({ requestTimeout: 50 });
-  p.mock.handle('test.fast', () => 1);
-  const call = p.HybridWeb.call('test.fast');
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(await call, 1);
-  // Nothing may fire later and disturb the page.
-  t.mock.timers.tick(1000);
+  const p = page();
+  p.install({ requestTimeout: 50 }).handle('test.fast', () => 1);
+  const transport = p.window.webkit.messageHandlers.hybridWebBridge;
+  await transport.postMessage(JSON.stringify({ type: 'handshake', id: 'h', versions: ['1.0'] }));
+  const reply = transport.postMessage(JSON.stringify({ type: 'request', id: 'r1', method: 'test.fast' }));
+  await flush();
+  assert.equal(JSON.parse(await reply).result, 1);
+  assert.equal(p.liveTimers(), 0);
 });
 
 test('maxMessageBytes answers a call that is too large with payload_too_large', async () => {
@@ -613,4 +670,108 @@ test('invalid numeric options are programming errors', () => {
   assert.throws(() => page().install({ requestTimeout: 'soon' }), /requestTimeout/);
   assert.throws(() => page().install({ maxMessageBytes: 0 }), /maxMessageBytes/);
   assert.throws(() => page().install().handle('test.a', () => 1, { latency: -5 }), /latency/);
+});
+
+test('requestTimeout must be at least 1', () => {
+  assert.throws(() => page().install({ requestTimeout: 0 }), /requestTimeout/);
+  assert.equal(page().install({ requestTimeout: 1 }).installed, true);
+});
+
+// MARK: - Details, names, handshake snapshot
+
+const isTypeError = (error) => error.name === 'TypeError';
+
+/** Fails the test on any unhandled rejection while `body` runs. */
+async function withoutUnhandledRejections(body) {
+  const seen = [];
+  const listener = (reason) => seen.push(reason);
+  process.on('unhandledRejection', listener);
+  try {
+    await body();
+    await flush();
+    await flush();
+  } finally {
+    process.off('unhandledRejection', listener);
+  }
+  assert.deepEqual(seen, []);
+}
+
+test('error() with details that are not JSON-encodable throws a TypeError at that call', () => {
+  const p = page();
+  assert.throws(() => p.HybridWebMock.error('x', 'm', { n: 1n }), isTypeError);
+  const cycle = {};
+  cycle.self = cycle;
+  assert.throws(() => p.HybridWebMock.error('x', 'm', cycle), isTypeError);
+  assert.throws(() => p.HybridWebMock.error('x', 'm', () => 1), isTypeError);
+  assert.doesNotThrow(() => p.HybridWebMock.error('x', 'm', undefined));
+  assert.doesNotThrow(() => p.HybridWebMock.error('x', 'm', { a: [1] }));
+});
+
+test('a handler whose error() call throws answers internal_error promptly and leaves nothing behind', async () => {
+  await withoutUnhandledRejections(async () => {
+    const p = ready();
+    p.mock.handle('test.bad', () => {
+      throw p.HybridWebMock.error('x_code', 'm', { n: 1n });
+    });
+    await assert.rejects(p.HybridWeb.call('test.bad'), (error) => error.code === 'internal_error');
+    assert.equal(p.liveTimers(), 0);
+  });
+});
+
+test('fail() with cyclic details throws a TypeError at registration', () => {
+  const p = ready();
+  const cycle = {};
+  cycle.self = cycle;
+  assert.throws(() => p.mock.fail('test.a', 'x_code', 'm', cycle), isTypeError);
+  assert.throws(() => p.mock.fail('test.a', 'x_code', 'm', { n: 1n }), isTypeError);
+});
+
+test('failure messages are converted with String()', async () => {
+  const p = ready();
+  p.mock.handle('test.num', () => {
+    throw p.HybridWebMock.error('x_code', 42);
+  });
+  p.mock.fail('test.nothing', 'x_code', null);
+  await assert.rejects(p.HybridWeb.call('test.num'), (error) => error.code === 'x_code' && error.message === '42');
+  await assert.rejects(p.HybridWeb.call('test.nothing'), (error) => error.code === 'x_code' && error.message === 'x_code');
+  const wire = page();
+  wire.install().fail('test.m', 'x_code', undefined);
+  const transport = wire.window.webkit.messageHandlers.hybridWebBridge;
+  await transport.postMessage(JSON.stringify({ type: 'handshake', id: 'h', versions: ['1.0'] }));
+  const reply = JSON.parse(await transport.postMessage(JSON.stringify({ type: 'request', id: 'r1', method: 'test.m' })));
+  assert.equal(reply.error.message, '');
+});
+
+test('method names are validated like the SDK does, at registration', () => {
+  const p = ready();
+  for (const name of ['foo', 'Foo.bar', 'test.Bar', '', 'a.b.c', 42]) {
+    assert.throws(() => p.mock.handle(name, () => 1), isTypeError, String(name));
+    assert.throws(() => p.mock.fail(name, 'x_code'), isTypeError, String(name));
+    assert.throws(() => p.mock.deny(name), isTypeError, String(name));
+  }
+  assert.throws(() => page().install({ methods: { foo: () => 1 } }), isTypeError);
+});
+
+test('event names are validated at install; emit with an invalid name returns false and warns', async () => {
+  assert.throws(() => page().install({ events: ['visibility'] }), isTypeError);
+  assert.throws(() => page().install({ events: ['Foo.bar'] }), isTypeError);
+  const p = ready({ events: ['test.a'] });
+  await p.HybridWeb.ready();
+  assert.equal(p.mock.emit('visibility'), false);
+  assert.equal(p.logs.warn.length, 1);
+});
+
+test('methods registered after the SDK loaded are callable but listed only after a new handshake', async () => {
+  const p = ready({ methods: { 'test.early': () => 'early' } });
+  assert.deepEqual(plain((await p.HybridWeb.ready()).methods), ['test.early']);
+  p.mock.handle('test.late', () => 'late').deny('test.early');
+  assert.deepEqual(plain((await p.HybridWeb.ready()).methods), ['test.early']);
+  assert.equal(p.HybridWeb.has('test.late'), false);
+  assert.equal(p.HybridWeb.has('test.early'), true);
+  assert.equal(await p.HybridWeb.call('test.late'), 'late');
+  p.mock.simulateNavigation();
+  assert.equal(await p.HybridWeb.call('test.late'), 'late');
+  assert.deepEqual(plain((await p.HybridWeb.ready()).methods), ['test.late']);
+  assert.equal(p.HybridWeb.has('test.late'), true);
+  assert.equal(p.HybridWeb.has('test.early'), false);
 });

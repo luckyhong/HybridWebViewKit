@@ -75,6 +75,24 @@ With a bundler, import the mock and call `install()` before anything imports the
 loaded, `install()` throws. Installing a second time is refused with a console warning and does not
 change the first installation: reload the page to start over.
 
+`import` declarations are hoisted: they all run before the code of the importing module. Calling `install()`
+and importing the SDK in the same module therefore runs the SDK first, and `install()` throws. Put the
+installation in its own module and import that module first:
+
+```js
+// mock-setup.js
+import '../JavaScript/mock/hybridweb-mock.js';
+
+HybridWebMock.install({ events: ['greeting.changed'] })
+  .handle('greeting.hello', ({ name }) => ({ text: `Hello, ${name}!`, count: 1 }));
+```
+
+```js
+// main.js, the entry point
+import './mock-setup.js';                         // runs first: installs the mock
+import '../JavaScript/src/hybridweb-bridge.js';   // then the SDK finds the fake transport
+```
+
 ```js
 const mock = HybridWebMock.install({ events: ['app.visibility'] });
 mock.handle('app.getInfo', () => ({ appName: 'Demo' }), { latency: 300 });
@@ -83,6 +101,12 @@ mock.deny('share.open');                       // missing from the handshake, ca
 mock.emit('app.visibility', { visible: false });
 mock.simulateNavigation();                     // pending calls answer cancelled, the SDK shakes hands again
 ```
+
+The SDK shakes hands as it loads, and the mock answers with the methods registered at that moment. Methods
+you register with `handle()`, `fail()` or `deny()` afterwards can be called, but they do not appear in
+`HybridWeb.ready()` or `HybridWeb.has()` (and a `deny()` does not remove a method from them) until the page
+shakes hands again: call `simulateNavigation()`, and the SDK repeats the handshake at its next call. Register
+everything before the SDK loads.
 
 A handler receives the parameters and a context (`id`, `method`, `origin`, `isMainFrame`) and returns the
 result, or a promise of it. Results are JSON-encoded and decoded, so the SDK sees a copy. To fail with a
@@ -93,23 +117,27 @@ handler; any other error becomes `internal_error`. Methods without a handler ans
 Options of `install()`:
 
 - `events`: the events the page may subscribe to. `emit()` returns `false` and logs a warning for an event
-  that is not declared, before the page has shaken hands, when the SDK is not loaded, or when the data is
-  not JSON-encodable.
+  that is not declared, before the page has shaken hands, when the SDK is not loaded, when the data is
+  not JSON-encodable, or when the event message exceeds `maxMessageBytes`. Events arrive asynchronously, as
+  in the app: `emit()` returns at once and the listeners run in a later task. An event is dropped if
+  `simulateNavigation()` runs before it is delivered. Event names, like method names, must look like
+  `namespace.name`; anything else throws a `TypeError` at registration.
 - `latency`: milliseconds before every call reply, not before the handshake. `handle()` can set it per method;
   only methods registered with `handle()` take a per-method latency.
-- `requestTimeout`: milliseconds from receiving a call until the reply is `timeout`, latency included.
-  Defaults to 30000, like the app.
+- `requestTimeout`: milliseconds, at least 1, from receiving a call until the reply is `timeout`, latency
+  included. Defaults to 30000, like the app.
 - `maxMessageBytes`: calls larger than this, and larger results, answer `payload_too_large`. Oversized
   calls are not recorded in `calls`.
 - `version` and `handshakeError`: negotiate another protocol version, or make the handshake fail.
 - `methods`: handlers registered at install time.
 
-Options that must be numbers throw a `TypeError` when they are not.
+Options that must be numbers throw a `TypeError` when they are not. `HybridWebMock.error()` and `fail()`
+throw a `TypeError` when `details` cannot be encoded as JSON; the message is converted with `String()`.
 
 The mock only installs where it cannot be confused with the app. By default it accepts `localhost`,
 `127.0.0.1`, `[::1]`, `*.localhost`, `*.test` and `file:` pages. Add other hosts, for example a staging name
-on `example.com`, with `allowedHosts`, which matches the host name exactly. Elsewhere, and inside any
-`WKWebView` that has `webkit.messageHandlers`, `install()` does nothing and returns a controller whose
+on `example.com`, with `allowedHosts`, which matches the host name exactly, ignoring case. Elsewhere, and in any
+page that has `webkit.messageHandlers` (every hybrid session of the app does), `install()` does nothing and returns a controller whose
 `installed` is `false`, so a production page that still includes the mock is not affected.
 
 In Node tests, load the mock and the SDK with the `vm` module. Give every test file its own context:
@@ -124,6 +152,7 @@ the demo app's resources.
 The mock answers what you tell it to. It does not model:
 
 - rate limiting or the limit on concurrent calls;
+- the nesting depth limit (32 levels by default; deeper payloads answer `payload_too_large` in the app);
 - subframes and cross-origin grants: every call comes from a main frame of the page's own origin;
 - access rules: use `deny()` to see what a page does without a method;
 - the automatic `rejected_by_host` replies that business rules cause; use `fail()` to produce them;
