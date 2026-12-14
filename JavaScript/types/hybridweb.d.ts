@@ -7,7 +7,7 @@ export type {
   HybridWebNetworkStatus,
   HybridWebSafeArea,
   HybridWebNavigationButton
-} from './builtin-plugins';
+} from './builtin-plugins.js';
 
 /** A stable error code. Codes are only ever added; plugins may add `namespace.code` codes. */
 export type HybridWebErrorCode =

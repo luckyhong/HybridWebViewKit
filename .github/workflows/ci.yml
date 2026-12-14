@@ -37,6 +37,8 @@ jobs:
           tmp=$(mktemp -d)
           npm install --prefix "$tmp" --no-save --no-package-lock --ignore-scripts typescript@7.0.2
           "$tmp/node_modules/.bin/tsc" -p JavaScript/type-tests/tsconfig.json
+          # The same tests as a consumer with Node-style module resolution (types must not decay to any).
+          "$tmp/node_modules/.bin/tsc" -p JavaScript/type-tests/tsconfig.nodenext.json
 
   lint:
     name: SwiftLint

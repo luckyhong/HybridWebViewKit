@@ -1,5 +1,5 @@
 // Type tests for HybridWebMock. Compiled with `tsc`; `@ts-expect-error` lines must fail to compile.
-import '../types/hybridweb-mock';
+import '../types/hybridweb-mock.js';
 
 const controller = HybridWebMock.install({ latency: 5 });
 const sameThroughWindow: typeof controller = window.HybridWebMock.install();

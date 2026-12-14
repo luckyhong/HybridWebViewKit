@@ -1,6 +1,6 @@
 // Types for the HybridWeb browser mock (`mock/hybridweb-mock.js`).
 // The mock fakes the native side of the bridge so pages using the HybridWeb SDK can run in a desktop browser.
-import type { HybridWebErrorCode, HybridWebUndeclared } from './hybridweb';
+import type { HybridWebErrorCode, HybridWebUndeclared } from './hybridweb.js';
 
 export interface HybridWebMockOptions {
   /**

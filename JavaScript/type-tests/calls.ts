@@ -1,5 +1,5 @@
 // Type tests for HybridWeb.call / on / has. Compiled with `tsc`; `@ts-expect-error` lines must fail to compile.
-import type { HybridWebMethodMap, HybridWebEventMap } from '../types/hybridweb';
+import type { HybridWebMethodMap, HybridWebEventMap } from '../types/hybridweb.js';
 
 // A host plugin added by declaration merging, as documented.
 declare global {
