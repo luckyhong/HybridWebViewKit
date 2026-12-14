@@ -5,10 +5,13 @@
 //
 // Format rules for types/builtin-plugins.d.ts (the script fails instead of guessing when they are broken):
 //  - Only the bodies of `interface HybridWebMethodMap {` and `interface HybridWebEventMap {` are read; both
-//    must exist.
+//    must exist, and each name may occur only once in the file (a second, merged block would not be read).
 //  - Braces are counted to find the nesting depth. Every non-blank line directly inside an interface
 //    (depth 1) that is not a comment (`//`, `/*`, `*`) must start with a quoted key, `'namespace.member':`.
 //    A key may be followed by a type spread over several lines; lines deeper than depth 1 are skipped.
+//  - One entry per line: a depth-1 line may not contain a second `'namespace.member':` key.
+//  - Comments must be on their own lines; a block comment that starts after code on the same line is not
+//    recognised.
 //  - The set of keys must equal the manifest's `namespace.method` (methods) and `namespace.event` (events)
 //    names; extra and missing keys are listed separately.
 // Exit code 0 when everything matches, 1 otherwise.
@@ -17,13 +20,47 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const KEY_PATTERN = /^'([A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*)'\s*:/;
+const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/;
 
 /** Removes string literals and a trailing line comment so braces inside them are not counted. */
 function stripForBraces(line) {
   return line.replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '').replace(/\/\/.*$/, '');
 }
 
+/** Counts the quoted `'namespace.member':` keys that stand directly at depth 1 of a line starting at depth 1. */
+function countTopLevelKeys(line) {
+  let depth = 1;
+  let count = 0;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (char === '/' && line[index + 1] === '/') break;
+    if (char === "'" || char === '"' || char === '`') {
+      const end = line.indexOf(char, index + 1);
+      if (end === -1) break;
+      const text = line.slice(index + 1, end);
+      if (depth === 1 && NAME_PATTERN.test(text) && /^\s*:/.test(line.slice(end + 1))) count += 1;
+      index = end;
+    } else if (char === '{') {
+      depth += 1;
+    } else if (char === '}') {
+      depth -= 1;
+    }
+  }
+  return count;
+}
+
 function extractInterface(lines, name) {
+  const declaration = new RegExp(`\\binterface\\s+${name}\\b`);
+  const isCommentText = (line) => /^\s*(\/\/|\/\*|\*)/.test(line);
+  const occurrences = lines.flatMap((line, index) =>
+    declaration.test(line) && !isCommentText(line) ? [index + 1] : []
+  );
+  if (occurrences.length > 1) {
+    return {
+      keys: [],
+      errors: [`interface ${name} is declared more than once (lines ${occurrences.join(', ')}); keep a single block`]
+    };
+  }
   const start = lines.findIndex((line) => new RegExp(`\\binterface\\s+${name}\\s*\\{`).test(line));
   if (start === -1) {
     return { keys: [], errors: [`interface ${name} not found`] };
@@ -41,6 +78,9 @@ function extractInterface(lines, name) {
         const match = KEY_PATTERN.exec(line);
         if (match) {
           keys.push(match[1]);
+          if (countTopLevelKeys(line) > 1) {
+            errors.push(`${name}: line ${index + 1} has more than one entry; put each 'namespace.member': on its own line`);
+          }
         } else {
           errors.push(`${name}: line ${index + 1} is not an entry like 'namespace.member': ${line}`);
         }

@@ -51,3 +51,27 @@ test('a missing interface is an error', () => {
   );
   assert.ok(result.errors.some((e) => e.includes('HybridWebEventMap')));
 });
+
+test('a second block of the same interface is reported with both line numbers', () => {
+  const source =
+    wrap("    'a.b': { params: void; result: null };") +
+    "declare global {\n  interface HybridWebMethodMap {\n    'x.y': { params: void; result: null };\n  }\n}\n";
+  const result = extractKeys(source);
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0], /HybridWebMethodMap is declared more than once \(lines 2, 10\)/);
+});
+
+test('an interface name mentioned in a comment is not a second declaration', () => {
+  const result = extractKeys("// Extend interface HybridWebMethodMap in your own file.\n" + wrap("    'a.b': { params: void; result: null };"));
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.methods, ['a.b']);
+});
+
+test('a second entry on the same line is reported with its line number', () => {
+  const result = extractKeys(
+    wrap("    'a.b': { params: void; result: null }; 'x.y': { params: void; result: null };\n    'c.d': { params: { 'e.f': string }; result: null };")
+  );
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0], /line 3 has more than one entry/);
+  assert.deepEqual(result.methods, ['a.b', 'c.d']);
+});

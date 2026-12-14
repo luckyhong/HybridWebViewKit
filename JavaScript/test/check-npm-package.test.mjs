@@ -6,6 +6,7 @@ import {
   checkVersion,
   checkLicense,
   checkPackList,
+  packFileList,
   EXPECTED_FILES
 } from '../scripts/check-npm-package.mjs';
 
@@ -62,4 +63,32 @@ test('missing referenced files are reported', () => {
   assert.ok(problems.some((p) => p.includes('a.d.ts')));
   assert.ok(problems.some((p) => p.includes('dir/')));
   assert.ok(!problems.some((p) => p.includes('package.json')));
+});
+
+test('typesVersions targets must exist', () => {
+  const pkg = { typesVersions: { '*': { mock: ['types/mock.d.ts'] } } };
+  const problems = checkFilesExist(pkg, () => false);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /typesVersions points to types\/mock\.d\.ts/);
+});
+
+test('a failing npm pack reports npm\'s error output', () => {
+  let stdio;
+  const run = (command, args, options) => {
+    stdio = options.stdio;
+    const error = new Error('Command failed: npm pack --dry-run --json --ignore-scripts');
+    error.stderr = 'npm error code EJSONPARSE\nnpm error JSON.parse Invalid package.json\n';
+    throw error;
+  };
+  const result = packFileList('/tmp/x', run);
+  assert.deepEqual(stdio, ['ignore', 'pipe', 'pipe']);
+  assert.deepEqual(result.files, []);
+  assert.equal(result.problems.length, 1);
+  assert.match(result.problems[0], /Command failed/);
+  assert.match(result.problems[0], /EJSONPARSE/);
+});
+
+test('a successful npm pack returns the packed paths', () => {
+  const run = () => JSON.stringify([{ files: [{ path: 'package.json' }, { path: 'LICENSE' }] }]);
+  assert.deepEqual(packFileList('/tmp/x', run), { files: ['package.json', 'LICENSE'], problems: [] });
 });

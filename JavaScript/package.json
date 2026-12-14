@@ -5,9 +5,9 @@
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/luckyhong/HybridWebViewKit.git", "directory": "JavaScript" },
   "homepage": "https://github.com/luckyhong/HybridWebViewKit/tree/main/JavaScript#readme",
-  "type": "module",
   "main": "src/hybridweb-bridge.js",
   "types": "types/hybridweb.d.ts",
+  "typesVersions": { "*": { "mock": ["types/hybridweb-mock.d.ts"] } },
   "exports": {
     ".": { "types": "./types/hybridweb.d.ts", "default": "./src/hybridweb-bridge.js" },
     "./mock": { "types": "./types/hybridweb-mock.d.ts", "default": "./mock/hybridweb-mock.js" },

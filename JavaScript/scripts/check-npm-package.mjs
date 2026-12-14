@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Checks that `npm publish` would ship exactly what it should (node standard library only):
-//  1. every file that `main`, `types`, `files` and `exports` point to exists;
+//  1. every file that `main`, `types`, `files`, `exports` and `typesVersions` point to exists;
 //  2. `version` equals SDK_VERSION in src/hybridweb-bridge.js;
 //  3. JavaScript/LICENSE is a byte-for-byte copy of the LICENSE in the repository root;
 //  4. `npm pack --dry-run --json` lists exactly EXPECTED_FILES, and nothing that looks like a secret or an
@@ -30,13 +30,14 @@ function exportTargets(value) {
   return [];
 }
 
-/** Reports files named by `main`, `types`, `files` and `exports` that `exists(path)` denies. */
+/** Reports files named by `main`, `types`, `files`, `exports` and `typesVersions` that `exists(path)` denies. */
 export function checkFilesExist(pkg, exists) {
   const references = [
     ['main', pkg.main],
     ['types', pkg.types],
     ...(pkg.files ?? []).map((path) => ['files', path]),
-    ...exportTargets(pkg.exports).map((path) => ['exports', path])
+    ...exportTargets(pkg.exports).map((path) => ['exports', path]),
+    ...exportTargets(pkg.typesVersions).map((path) => ['typesVersions', path])
   ].filter(([, path]) => typeof path === 'string');
   const problems = [];
   for (const [field, path] of references) {
@@ -77,6 +78,28 @@ export function checkPackList(files) {
   return problems;
 }
 
+/**
+ * Runs `npm pack --dry-run --json` in `packageDir` and returns the packed paths, or the problem when it
+ * fails (with npm's own error output, so a failure during `prepublishOnly` explains itself).
+ * `run` is `execFileSync`; tests pass a stand-in.
+ */
+export function packFileList(packageDir, run = execFileSync) {
+  try {
+    const output = run('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+      cwd: packageDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    return { files: JSON.parse(output)[0].files.map((entry) => entry.path), problems: [] };
+  } catch (error) {
+    // execFileSync puts stderr into the message as well; keep the first line and append stderr once.
+    const summary = String(error.message).split('\n')[0];
+    const stderr = String(error.stderr ?? '').trim();
+    const detail = stderr ? `\n${stderr}` : '';
+    return { files: [], problems: [`npm pack --dry-run failed: ${summary}${detail}`] };
+  }
+}
+
 function main() {
   const packageDir = fileURLToPath(new URL('..', import.meta.url));
   const rootDir = fileURLToPath(new URL('../..', import.meta.url));
@@ -87,18 +110,10 @@ function main() {
     ...checkLicense(readFileSync(`${packageDir}LICENSE`), readFileSync(`${rootDir}LICENSE`))
   ];
   if (pkg.name !== 'hybridweb-bridge') problems.push(`package name is ${pkg.name}, expected hybridweb-bridge`);
-  let files = [];
-  try {
-    const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
-      cwd: packageDir,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore']
-    });
-    files = JSON.parse(output)[0].files.map((entry) => entry.path);
-    problems.push(...checkPackList(files));
-  } catch (error) {
-    problems.push(`npm pack --dry-run failed: ${error.message}`);
-  }
+  const pack = packFileList(packageDir);
+  const files = pack.files;
+  problems.push(...pack.problems);
+  if (pack.problems.length === 0) problems.push(...checkPackList(files));
   if (problems.length > 0) {
     console.error('check-npm-package: the package is not ready to publish');
     problems.forEach((problem) => console.error(`  ${problem}`));
