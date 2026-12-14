@@ -21,7 +21,7 @@ enum DemoChrome {
         )
         about.accessibilityLabel = "About This Demo"
         let events = UIBarButtonItem(
-            image: UIImage(systemName: "list.bullet.rectangle"),
+            image: UIImage(systemName: "list.bullet.rectangle.portrait"),
             primaryAction: UIAction { [weak presenter, weak context] _ in
                 guard let presenter, let context else { return }
                 presentEventLog(for: demo, context: context, from: presenter)

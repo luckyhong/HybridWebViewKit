@@ -24,7 +24,7 @@ final class HomeViewController: UITableViewController {
         navigationItem.largeTitleDisplayMode = .always
         navigationItem.backButtonDisplayMode = .minimal
         let events = UIBarButtonItem(
-            image: UIImage(systemName: "list.bullet.rectangle"),
+            image: UIImage(systemName: "list.bullet.rectangle.portrait"),
             primaryAction: UIAction { [weak self] _ in
                 guard let self else { return }
                 DemoChrome.presentEventLog(for: nil, context: context, from: self)

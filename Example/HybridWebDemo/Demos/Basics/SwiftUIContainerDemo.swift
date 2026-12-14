@@ -49,8 +49,8 @@ enum SwiftUIContainerDemo {
         let screen = try SwiftUIDemoScreen(context: context)
         let controller = UIHostingController(rootView: SwiftUIDemoRoot(screen: screen))
         controller.navigationItem.largeTitleDisplayMode = .never
-        // The About and Event Log buttons are SwiftUI toolbar items, next to the page's buttons, and present
-        // their sheets from the hosting controller.
+        // The About and Event Log buttons sit in the status strip below the page, so that the navigation bar
+        // shows only what the page and the container put there. They present from the hosting controller.
         screen.presenter = controller
         return controller
     }
@@ -208,10 +208,6 @@ private struct SwiftUIDemoContent: View {
                     }
                     .accessibilityLabel(button.title ?? button.id)
                 }
-                Button { screen.showEventLog() } label: { Image(systemName: "list.bullet.rectangle") }
-                    .accessibilityLabel("Event Log")
-                Button { screen.showAbout() } label: { Image(systemName: "info.circle") }
-                    .accessibilityLabel("About This Demo")
             }
         }
         .alert("The page asked to close", isPresented: $closeRequested) {
@@ -223,21 +219,28 @@ private struct SwiftUIDemoContent: View {
     }
 
     private var statusLine: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(api.uppercased())
-                .font(.caption2.weight(.semibold))
-                .foregroundColor(.secondary)
-            Text("Phase \(String(describing: state.phase)) · \(Int((state.progress * 100).rounded())) %")
-                .font(.footnote.monospacedDigit())
-            Text("Title “\(state.title ?? "none")” · page history: \(state.canGoBack ? "yes" : "no")")
-                .font(.footnote)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
+        HStack(alignment: .center, spacing: 18) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(api.uppercased())
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(.secondary)
+                Text("Phase \(String(describing: state.phase)) · \(Int((state.progress * 100).rounded())) %")
+                    .font(.footnote.monospacedDigit())
+                Text("Title “\(state.title ?? "none")” · page history: \(state.canGoBack ? "yes" : "no")")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Button { screen.showEventLog() } label: { Image(systemName: "list.bullet.rectangle.portrait") }
+                .accessibilityLabel("Event Log")
+            Button { screen.showAbout() } label: { Image(systemName: "info.circle") }
+                .accessibilityLabel("About This Demo")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .font(.title3)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(Color(.secondarySystemBackground).ignoresSafeArea(edges: .bottom))
-        .accessibilityElement(children: .combine)
     }
 }

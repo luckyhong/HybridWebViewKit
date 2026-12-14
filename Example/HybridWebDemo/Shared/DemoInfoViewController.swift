@@ -168,7 +168,7 @@ final class DemoInfoViewController: UITableViewController {
         case .events:
             content.text = "Show Event Log"
             content.secondaryText = "Diagnostic events of this demo"
-            content.image = UIImage(systemName: "list.bullet.rectangle")
+            content.image = UIImage(systemName: "list.bullet.rectangle.portrait")
         }
     }
 
