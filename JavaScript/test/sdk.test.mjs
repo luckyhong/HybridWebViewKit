@@ -65,7 +65,7 @@ function install({ native = echoNative, available = true, options, timers = {} }
 }
 
 test('banner records the SDK and protocol version', () => {
-  assert.match(sdkSource.split('\n')[0], /HybridWeb bridge SDK 1\.0\.0 \| protocol=1\.0 \| source-sha256=[0-9a-f]{64}/);
+  assert.match(sdkSource.split('\n')[0], /HybridWeb bridge SDK 1\.1\.0 \| protocol=1\.0 \| source-sha256=[0-9a-f]{64}/);
 });
 
 test('shakes hands on install with the supported versions', async () => {
@@ -76,7 +76,7 @@ test('shakes hands on install with the supported versions', async () => {
   const handshake = page.sent[0];
   assert.equal(handshake.type, 'handshake');
   assert.deepEqual(plain(handshake.versions), ['1.0']);
-  assert.equal(handshake.sdkVersion, '1.0.0');
+  assert.equal(handshake.sdkVersion, '1.1.0');
   assert.equal(page.HybridWeb.has('test.echo'), true);
   assert.equal(page.HybridWeb.has('test.other'), false);
 });

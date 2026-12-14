@@ -1,6 +1,6 @@
 // Types for the HybridWeb browser mock (`mock/hybridweb-mock.js`).
 // The mock fakes the native side of the bridge so pages using the HybridWeb SDK can run in a desktop browser.
-import type { HybridWebErrorCode } from './hybridweb';
+import type { HybridWebErrorCode, HybridWebUndeclared } from './hybridweb.js';
 
 export interface HybridWebMockOptions {
   /**
@@ -45,8 +45,29 @@ export interface HybridWebMockController {
    * The SDK shakes hands as it loads: a method registered afterwards can be called but is not listed by
    * `HybridWeb.ready()` or `has()` until the page shakes hands again (after `simulateNavigation()`, at the page's
    * next call). Register everything before the SDK loads.
+   *
+   * This overload takes methods without declared types (for example a host plugin you did not add to
+   * `HybridWebMethodMap`).
    */
-  handle(method: string, handler: HybridWebMockHandler, options?: { latency?: number }): this;
+  handle<Result = unknown, M extends string = string>(
+    method: M & HybridWebUndeclared<M, HybridWebMethodMap>,
+    handler: (params: unknown, context: HybridWebMockContext) => Result | Promise<Result>,
+    options?: { latency?: number }
+  ): this;
+  /**
+   * The same for a method declared in `HybridWebMethodMap`: the handler's parameters and result are typed.
+   * Declared names are rejected by the loose overload above unless you pass an explicit `Result`
+   * (`handle<Result>('app.getInfo', …)`), so a wrong result shape is an error rather than silently accepted.
+   * This overload comes last so that the compiler reports a wrong handler against it.
+   */
+  handle<M extends keyof HybridWebMethodMap>(
+    method: M,
+    handler: (
+      params: HybridWebMethodMap[M]['params'],
+      context: HybridWebMockContext
+    ) => HybridWebMethodMap[M]['result'] | Promise<HybridWebMethodMap[M]['result']>,
+    options?: { latency?: number }
+  ): this;
   /**
    * Makes a method always fail: it is listed in the handshake, and calls answer with this error (for example
    * rejected_by_host or permission_denied). Throws a `TypeError` when `details` is not JSON-encodable. `message`
@@ -85,5 +106,9 @@ export interface HybridWebMockStatic {
 }
 
 declare global {
+  interface Window {
+    readonly HybridWebMock: HybridWebMockStatic;
+  }
+  /** The mock, as a global of the page (the same object as `window.HybridWebMock`). */
   const HybridWebMock: HybridWebMockStatic;
 }

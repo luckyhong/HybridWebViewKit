@@ -17,7 +17,7 @@
   /** @type {{ handshakeTimeout?: number, callTimeout?: number }} */
   var options = /*@HYBRIDWEB_OPTIONS@*/{};
 
-  var SDK_VERSION = '1.0.0';
+  var SDK_VERSION = '1.1.0';
   var PROTOCOL_VERSIONS = ['1.0'];
   var HANDLER_NAME = 'hybridWebBridge';
   var RECEIVER_NAME = '__hybridWebBridgeReceive';

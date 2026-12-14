@@ -29,6 +29,19 @@ jobs:
         run: node JavaScript/scripts/build.mjs --check
       - name: JavaScript SDK tests
         run: node --test JavaScript/test/*.test.mjs
+      - name: Built-in plugin typings match the manifest
+        run: node JavaScript/scripts/check-types.mjs
+      - name: npm package contents
+        # `npm pack --dry-run` needs no login and uploads nothing.
+        run: node JavaScript/scripts/check-npm-package.mjs
+      - name: TypeScript declarations
+        # TypeScript is installed in a temporary directory only: it is not a dependency of the package.
+        run: |
+          tmp=$(mktemp -d)
+          npm install --prefix "$tmp" --no-save --no-package-lock --ignore-scripts typescript@7.0.2
+          "$tmp/node_modules/.bin/tsc" -p JavaScript/type-tests/tsconfig.json
+          # The same tests as a consumer with Node-style module resolution (types must not decay to any).
+          "$tmp/node_modules/.bin/tsc" -p JavaScript/type-tests/tsconfig.nodenext.json
 
   lint:
     name: SwiftLint

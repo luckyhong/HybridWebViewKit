@@ -1,0 +1,133 @@
+[
+  {
+    "namespace": "album",
+    "methods": [
+      "saveImage"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "app",
+    "methods": [
+      "getInfo"
+    ],
+    "events": [
+      "lifecycle",
+      "safeAreaChanged",
+      "themeChanged",
+      "visibility"
+    ]
+  },
+  {
+    "namespace": "camera",
+    "methods": [
+      "capture"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "clipboard",
+    "methods": [
+      "readText",
+      "writeText"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "file",
+    "methods": [
+      "download"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "haptics",
+    "methods": [
+      "impact",
+      "notification",
+      "selection"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "location",
+    "methods": [
+      "getCurrent"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "media",
+    "methods": [
+      "pickImages"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "navigation",
+    "methods": [
+      "close",
+      "setBackInterception",
+      "setButtons",
+      "setTitle"
+    ],
+    "events": [
+      "backRequested",
+      "buttonTapped"
+    ]
+  },
+  {
+    "namespace": "network",
+    "methods": [
+      "getStatus"
+    ],
+    "events": [
+      "changed"
+    ]
+  },
+  {
+    "namespace": "router",
+    "methods": [
+      "open",
+      "openExternal"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "scanner",
+    "methods": [
+      "scan"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "share",
+    "methods": [
+      "open"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "storage",
+    "methods": [
+      "clear",
+      "get",
+      "keys",
+      "remove",
+      "set"
+    ],
+    "events": []
+  },
+  {
+    "namespace": "ui",
+    "methods": [
+      "actionSheet",
+      "alert",
+      "confirm",
+      "hideLoading",
+      "showLoading",
+      "toast"
+    ],
+    "events": []
+  }
+]

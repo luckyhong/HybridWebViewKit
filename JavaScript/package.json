@@ -1,24 +1,28 @@
 {
-  "name": "@hybridweb/bridge",
-  "version": "1.0.0",
-  "description": "JavaScript SDK for HybridWebViewKit hybrid pages.",
-  "private": true,
+  "name": "hybridweb-bridge",
+  "version": "1.1.0",
+  "description": "JavaScript SDK, browser mock and TypeScript types for HybridWebViewKit hybrid pages.",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/luckyhong/HybridWebViewKit.git",
-    "directory": "JavaScript"
-  },
+  "repository": { "type": "git", "url": "git+https://github.com/luckyhong/HybridWebViewKit.git", "directory": "JavaScript" },
   "homepage": "https://github.com/luckyhong/HybridWebViewKit/tree/main/JavaScript#readme",
-  "type": "module",
   "main": "src/hybridweb-bridge.js",
   "types": "types/hybridweb.d.ts",
+  "typesVersions": { "*": { "mock": ["types/hybridweb-mock.d.ts"] } },
+  "exports": {
+    ".": { "types": "./types/hybridweb.d.ts", "default": "./src/hybridweb-bridge.js" },
+    "./mock": { "types": "./types/hybridweb-mock.d.ts", "default": "./mock/hybridweb-mock.js" },
+    "./package.json": "./package.json"
+  },
+  "files": ["src/hybridweb-bridge.js", "mock/hybridweb-mock.js", "types/", "README.md", "LICENSE"],
+  "publishConfig": { "access": "public" },
+  "keywords": ["wkwebview", "hybrid", "bridge", "ios"],
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check": "node scripts/build.mjs --check",
-    "test": "node --test test/*.test.mjs"
+    "check": "node scripts/build.mjs --check && node scripts/check-types.mjs && node scripts/check-npm-package.mjs",
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "npm run check && npm test"
   }
 }

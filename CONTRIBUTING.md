@@ -85,7 +85,14 @@ node --test JavaScript/test/*.test.mjs
 ```
 
 Commit the regenerated `Sources/HybridWebRuntime/Resources/hybridweb-bridge.min.js` together with the
-source change. Changes to the wire protocol must update the shared fixtures in
+source change. `SDK_VERSION` and the `version` in `JavaScript/package.json` are the same value, which
+`node JavaScript/scripts/check-npm-package.mjs` checks (it also runs `npm pack --dry-run`; nothing is
+uploaded). When you add or rename a method or event of a built-in plugin, update
+`JavaScript/types/builtin-plugins.d.ts` and `Tests/HybridWebCapabilitiesTests/Fixtures/BuiltInPlugins.json`
+together, then run `node JavaScript/scripts/check-types.mjs`. A new built-in plugin class must also be added to
+`builtInPlugins()` in `Tests/HybridWebCapabilitiesTests/BuiltInPluginManifestTests.swift`; otherwise neither
+check sees its methods and events. The declarations are compiled with TypeScript as described in
+`JavaScript/README.md`. Changes to the wire protocol must update the shared fixtures in
 `Tests/HybridWebCoreTests/Fixtures/BridgeProtocol` so both sides stay in sync.
 
 ## Tests
