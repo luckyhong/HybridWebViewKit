@@ -29,6 +29,20 @@ final class HybridWebStandardPluginsTests: CapabilitiesTestCase {
         XCTAssertTrue(plugins.navigation.host === controller, "The controller hosts page buttons")
     }
 
+    func testUseSystemUISkipsNavigationHostWhenControllerDoesNotManageItem() throws {
+        let plugins = HybridWebStandardPlugins(store: HybridWebMemoryStore())
+        let session = try makeSession(plugins: plugins.all)
+        let controller = HybridWebViewController(session: session)
+        controller.closesSessionOnRemoval = false
+        controller.managesNavigationItem = false
+        plugins.useSystemUI(in: controller)
+        XCTAssertNil(plugins.navigation.host)
+        XCTAssertTrue(plugins.interface.presenter is HybridWebSystemInterfacePresenter, "The other services are still wired")
+        controller.managesNavigationItem = true
+        plugins.useSystemUI(in: controller)
+        XCTAssertTrue(plugins.navigation.host === controller)
+    }
+
     func testControllerHostsPageButtonsAndBackInterception() throws {
         let session = try makeSession()
         let controller = HybridWebViewController(session: session)
