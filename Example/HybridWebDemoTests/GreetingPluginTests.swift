@@ -34,8 +34,9 @@ final class GreetingPluginTests: XCTestCase {
 
     func testHelloEmitsChangedWithTheNewCount() async throws {
         _ = await harness.call("greeting.hello", params: ["name": "Ada"], from: .main(app))
-        let event = try await harness.waitForEvent("greeting.changed")
-        XCTAssertEqual(event.data, ["count": 1])
+        let recorded = try await harness.waitForEvent("greeting.changed")
+        XCTAssertEqual(recorded.event.data, ["count": 1])
+        XCTAssertTrue(recorded.wasDelivered)
         XCTAssertEqual(harness.emittedEvents.map(\.wasDelivered), [true])
     }
 

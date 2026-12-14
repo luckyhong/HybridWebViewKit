@@ -285,6 +285,7 @@ public final class HybridWebBridgeTestHarness {
     /// unconsumed events with other names. Only when there is none does it wait for new events. So an event a
     /// plugin emitted while `call(_:params:from:id:)` was running is returned at once.
     ///
+    /// - Returns: The event with whether the page would have received it, as in ``emittedEvents``.
     /// - Parameters:
     ///   - qualifiedName: For example `greeting.changed`.
     ///   - timeout: How long to wait for a new event, in seconds.
@@ -293,7 +294,7 @@ public final class HybridWebBridgeTestHarness {
     public func waitForEvent(
         _ qualifiedName: String,
         timeout: TimeInterval = 5
-    ) async throws -> HybridWebBridgeEvent {
+    ) async throws -> HybridWebBridgeTestEvent {
         try await recorder.waitForEvent(qualifiedName, timeout: timeout)
     }
 

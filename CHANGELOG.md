@@ -131,7 +131,8 @@ All notable changes to this package are documented here. The project follows
   change before 1.0, and every change will be named here.
   - `HybridWebBridgeTestHarness` creates its own hybrid session and sends calls into the production bridge
     code as JSON text: `call`, `callResult`, `start` (returns a `HybridWebBridgeTestPendingCall`), `sendRaw`,
-    `handshake`, `simulateDocumentChange`, `close`, plus `emittedEvents`, `waitForEvent` and `diagnostics`.
+    `handshake`, `simulateDocumentChange`, `close`, plus `emittedEvents`, `waitForEvent` (returns a `HybridWebBridgeTestEvent`: the event and whether the
+    page would have received it) and `diagnostics`.
     Access rules, the handshake, limits and timeouts are those of a real page; the harness has no way to skip
     them and only operates on the session it creates.
   - `HybridWebBridgeTestFrame`, `HybridWebBridgeTestResponse`, `HybridWebBridgeTestEvent` and

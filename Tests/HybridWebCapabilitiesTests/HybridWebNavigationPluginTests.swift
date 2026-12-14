@@ -105,10 +105,11 @@ final class HybridWebNavigationPluginTests: CapabilitiesTestCase {
 
         host.onTap?("share")
         let tapped = try await harness.waitForEvent("navigation.buttonTapped")
-        XCTAssertEqual(tapped.data, ["id": "share"])
+        XCTAssertEqual(tapped.event.data, ["id": "share"])
+        XCTAssertTrue(tapped.wasDelivered)
         host.backInterception?()
         let back = try await harness.waitForEvent("navigation.backRequested")
-        XCTAssertEqual(back.data, .null)
+        XCTAssertEqual(back.event.data, .null)
         XCTAssertEqual(harness.emittedEvents.map(\.wasDelivered), [true, true])
     }
 

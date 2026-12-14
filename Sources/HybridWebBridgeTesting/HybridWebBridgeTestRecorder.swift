@@ -10,7 +10,7 @@ final class HybridWebBridgeTestRecorder: HybridWebObservabilitySink {
     private struct Waiter {
         let id: Int
         let name: String
-        let continuation: CheckedContinuation<HybridWebBridgeEvent, any Error>
+        let continuation: CheckedContinuation<HybridWebBridgeTestEvent, any Error>
         let timer: Task<Void, Never>
     }
 
@@ -40,15 +40,15 @@ final class HybridWebBridgeTestRecorder: HybridWebObservabilitySink {
         events.append(HybridWebBridgeTestEvent(event: event, wasDelivered: wasDelivered))
         guard let waiter = waiters.first(where: { $0.name == event.qualifiedName }) else { return }
         cursor = events.count
-        resolve(waiter.id, with: .success(event))
+        resolve(waiter.id, with: .success(events[events.count - 1]))
     }
 
     // MARK: - Waiting
 
-    func waitForEvent(_ qualifiedName: String, timeout: TimeInterval) async throws -> HybridWebBridgeEvent {
+    func waitForEvent(_ qualifiedName: String, timeout: TimeInterval) async throws -> HybridWebBridgeTestEvent {
         if let index = events[cursor...].firstIndex(where: { $0.event.qualifiedName == qualifiedName }) {
             cursor = index + 1
-            return events[index].event
+            return events[index]
         }
         if isFinished || Task.isCancelled {
             throw CancellationError()
@@ -81,7 +81,7 @@ final class HybridWebBridgeTestRecorder: HybridWebObservabilitySink {
         }
     }
 
-    private func resolve(_ id: Int, with result: Result<HybridWebBridgeEvent, any Error>) {
+    private func resolve(_ id: Int, with result: Result<HybridWebBridgeTestEvent, any Error>) {
         guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
         let waiter = waiters.remove(at: index)
         waiter.timer.cancel()

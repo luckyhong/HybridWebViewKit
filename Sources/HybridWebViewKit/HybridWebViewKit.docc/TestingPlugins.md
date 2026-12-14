@@ -114,7 +114,8 @@ because they precede any handshake and could never be delivered. Events emitted 
 during `close()` are recorded with `wasDelivered` set to `false`; events emitted after `close()` returns
 are not recorded.
 
-`waitForEvent(_:timeout:)` returns the next event with a given qualified name, including one that was
+`waitForEvent(_:timeout:)` returns the next event with a given qualified name, as a
+`HybridWebBridgeTestEvent` (the event plus `wasDelivered`), including one that was
 emitted before the call, so an event emitted while `call` was running is returned at once. Mind these
 details:
 

@@ -60,8 +60,9 @@ final class HybridWebBridgeTestHarnessEventTests: XCTestCase {
         let harness = try makeHarness()
         let reply = await harness.call("demo.bump", params: "x", from: .main(app))
         XCTAssertNil(reply.error)
-        let event = try await harness.waitForEvent("demo.changed", timeout: 0.5)
-        XCTAssertEqual(event, HybridWebBridgeEvent(namespace: "demo", name: "changed", data: "x"))
+        let recorded = try await harness.waitForEvent("demo.changed", timeout: 0.5)
+        XCTAssertEqual(recorded.event, HybridWebBridgeEvent(namespace: "demo", name: "changed", data: "x"))
+        XCTAssertTrue(recorded.wasDelivered)
         // The cursor moved past it: the same event is not returned twice.
         do {
             _ = try await harness.waitForEvent("demo.changed", timeout: 0.05)
@@ -77,14 +78,26 @@ final class HybridWebBridgeTestHarnessEventTests: XCTestCase {
         harness.session.emit(HybridWebBridgeEvent(namespace: "demo", name: "changed", data: 3))
         let first = try await harness.waitForEvent("demo.changed", timeout: 0.5)
         let second = try await harness.waitForEvent("demo.changed", timeout: 0.5)
-        XCTAssertEqual([first.data, second.data], [2, 3])
+        XCTAssertEqual([first.event.data, second.event.data], [2, 3])
+    }
+
+    func testWaitForEventReportsWhetherTheEventWasDelivered() async throws {
+        let harness = try makeHarness()
+        _ = try await harness.handshake(from: .main(app))
+        // `vault` is not granted to this origin, so the page would not receive it.
+        harness.session.emit(HybridWebBridgeEvent(namespace: "vault", name: "opened"))
+        harness.session.emit(HybridWebBridgeEvent(namespace: "demo", name: "changed", data: 1))
+        let denied = try await harness.waitForEvent("vault.opened", timeout: 0.5)
+        XCTAssertFalse(denied.wasDelivered)
+        let granted = try await harness.waitForEvent("demo.changed", timeout: 0.5)
+        XCTAssertTrue(granted.wasDelivered)
     }
 
     func testWaitForEventReturnsLaterAsyncEvent() async throws {
         let harness = try makeHarness()
         _ = await harness.call("demo.soon", from: .main(app))
-        let event = try await harness.waitForEvent("demo.later", timeout: 5)
-        XCTAssertEqual(event.data, "ready")
+        let recorded = try await harness.waitForEvent("demo.later", timeout: 5)
+        XCTAssertEqual(recorded.event.data, "ready")
         XCTAssertEqual(harness.emittedEvents.count, 1)
     }
 
@@ -147,7 +160,7 @@ final class HybridWebBridgeTestHarnessEventTests: XCTestCase {
         await Task.yield()
         harness.session.emit(HybridWebBridgeEvent(namespace: "demo", name: "changed", data: 1))
         harness.session.emit(HybridWebBridgeEvent(namespace: "demo", name: "changed", data: 2))
-        let results = try await [first.data, second.data]
+        let results = try await [first.event.data, second.event.data]
         XCTAssertEqual(Set(results.map { "\($0)" }).count, 2)
     }
 

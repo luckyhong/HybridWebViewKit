@@ -153,7 +153,8 @@ defer { harness.close() }
 let reply = try await harness.callResult("greeting.hello", params: ["name": "Ada"],
                                          from: .main(app), as: GreetingPlugin.Reply.self)
 // reply.text == "Hello, Ada"
-let event = try await harness.waitForEvent("greeting.changed")
+let recorded = try await harness.waitForEvent("greeting.changed")
+// recorded.event.data == ["name": "Ada"], recorded.wasDelivered == true
 ```
 
 See <doc:TestingPlugins> for frames, the handshake, events and the other parts of the API.
