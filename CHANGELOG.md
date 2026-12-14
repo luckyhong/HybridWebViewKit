@@ -5,6 +5,20 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+### Changed
+- The JavaScript package is now named `hybridweb-bridge` (it was `@hybridweb/bridge` and `private`, so it was
+  never published) and is ready to publish: `exports` for `hybridweb-bridge` and `hybridweb-bridge/mock`, a
+  `LICENSE`, and a check (`JavaScript/scripts/check-npm-package.mjs`, run in CI) that the version equals the
+  SDK's, that the files exist and that `npm pack` lists exactly the intended files. Its version follows
+  `SDK_VERSION`, which is now 1.1.0; the first npm release is 1.1.0.
+- `HybridWeb.call`, `on` and `has` are typed per built-in method: parameters are checked and results are no
+  longer `unknown` (`types/builtin-plugins.d.ts`, via the global interfaces `HybridWebMethodMap` and
+  `HybridWebEventMap`). This tightens the types: a call to a built-in method with wrong or missing parameters
+  that compiled before is now an error. `HybridWeb.call<Result>('ns.method', params)` with an explicit result
+  type bypasses the per-method typing, also for declared names, so code written against the 1.0 types keeps
+  compiling. Host plugins are typed by declaration merging; see the JavaScript SDK article.
+- The bundled SDK reports `sdkVersion` 1.1.0. The field is informational and does not affect negotiation.
+
 ### Added
 - JavaScript browser mock `JavaScript/mock/hybridweb-mock.js` (`HybridWebMock`, types in
   `JavaScript/types/hybridweb-mock.d.ts`): fakes the native transport so pages that use the SDK run in a

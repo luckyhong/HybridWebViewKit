@@ -9,7 +9,8 @@ origins before any page script runs, so pages use `window.HybridWeb` without loa
 app `HybridWeb` may be missing (the SDK is not on the page) or report `isAvailable === false` (you bundle
 the SDK yourself). Either way, the same page works in an ordinary browser.
 
-Type declarations are in `JavaScript/types/hybridweb.d.ts` in the package repository.
+The SDK is also published on npm as `hybridweb-bridge`, with TypeScript declarations for every built-in
+method and the browser mock (see "Install from npm" and "Types" below).
 
 ### Handshake
 
@@ -52,15 +53,75 @@ const unsubscribe = HybridWeb.on('app.visibility', ({ visible }) => {
 unsubscribe();
 ```
 
+### Install from npm
+
+```bash
+npm install hybridweb-bridge
+```
+
+```js
+import 'hybridweb-bridge';   // defines window.HybridWeb unless the app already did
+```
+
+Inside the app the copy that the app injects is the one that runs: the first copy to load wins, and a copy that
+your page bundles does not replace it. The package therefore gives a page the types, the browser mock and a
+fallback SDK for browsers. Do not branch on `HybridWeb.sdkVersion`, which reports the injected copy; test for a
+method with `HybridWeb.has()` after `ready()`.
+
+The package version is the SDK version and is independent of the Swift package version:
+
+| `hybridweb-bridge` | HybridWebViewKit | Bridge protocol |
+|---|---|---|
+| 1.1.x | 0.3.x | 1.0 |
+
+A row says which Swift package the built-in plugin types describe. The package is published from a
+maintainer's machine after a release, never from CI.
+
+### Types
+
+The package's declarations describe every method and event of the built-in plugins, so
+`HybridWeb.call('storage.get', { key: 'a' })` checks the parameters and resolves to
+`{ value: string | null }`, and `HybridWeb.on('app.visibility', …)` types the event data. The typed names
+are the keys of two global interfaces, `HybridWebMethodMap` and `HybridWebEventMap`. A repository check keeps
+them equal to the plugins' real methods and events.
+
+Add the methods and events of your own plugins by declaration merging, in a declaration file next to your page
+scripts:
+
+```ts
+// greeting.d.ts
+declare global {
+  interface HybridWebMethodMap {
+    'greeting.hello': { params: { name: string }; result: { text: string } };
+  }
+  interface HybridWebEventMap {
+    'greeting.changed': { count: number };
+  }
+}
+export {};
+```
+
+Now `HybridWeb.call('greeting.hello', { name: 'Ada' })` resolves to `{ text: string }`, and the mock's
+`handle('greeting.hello', …)` infers the same parameter and result types. A method without a declaration is
+still accepted and resolves to `unknown`. The demo page's declaration is
+`Example/BrowserPreview/greeting.d.ts`; it is not part of the demo app's resources.
+
+An explicit result type, as in `HybridWeb.call<Result>('ns.method', params)`, bypasses the per-method typing,
+also for declared names: the parameters are then not checked and the result is `Result`. This keeps code
+written against the 1.0 declarations compiling. Omit the type argument to get the checked form. A misspelled
+built-in name is not reported either, because an undeclared name is taken for a method of a host plugin.
+
 ### Develop in a desktop browser
 
-`JavaScript/mock/hybridweb-mock.js` fakes the native side of the bridge, so a page that uses the SDK runs in
-an ordinary browser with replies you define. Only the transport is faked: the real SDK runs on top of it, so
-the handshake, retries and event filtering behave as in the app. Types are in
-`JavaScript/types/hybridweb-mock.d.ts`.
+The mock fakes the native side of the bridge, so a page that uses the SDK runs in an ordinary browser with
+replies you define. Only the transport is faked: the real SDK runs on top of it, so the handshake, retries and
+event filtering behave as in the app. It is `mock/hybridweb-mock.js` in the repository, and
+`hybridweb-bridge/mock` in the npm package, with types in `types/hybridweb-mock.d.ts`. The import exports no
+bindings: it only defines the global `HybridWebMock`, and nothing happens until you call `install()`.
 
 The mock must be installed before the SDK loads, because the SDK detects its transport once at load time.
-With script tags, load the mock, install it, then load the SDK:
+With script tags, load the mock, install it, then load the SDK (the files are in `JavaScript/` of the
+repository):
 
 ```html
 <script src="hybridweb-mock.js"></script>
@@ -81,7 +142,7 @@ installation in its own module and import that module first:
 
 ```js
 // mock-setup.js
-import '../JavaScript/mock/hybridweb-mock.js';
+import 'hybridweb-bridge/mock';
 
 HybridWebMock.install({ events: ['greeting.changed'] })
   .handle('greeting.hello', ({ name }) => ({ text: `Hello, ${name}!`, count: 1 }));
@@ -90,7 +151,7 @@ HybridWebMock.install({ events: ['greeting.changed'] })
 ```js
 // main.js, the entry point
 import './mock-setup.js';                         // runs first: installs the mock
-import '../JavaScript/src/hybridweb-bridge.js';   // then the SDK finds the fake transport
+import 'hybridweb-bridge';                        // then the SDK finds the fake transport
 ```
 
 ```js

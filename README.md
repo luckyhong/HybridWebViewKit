@@ -222,10 +222,15 @@ const off = HybridWeb.on('greeting.changed', (data) => console.log(data));
 
 Failed calls reject with a `HybridWebError` whose `code` is stable (`not_authorized`, `invalid_params`,
 `timeout`, …). Outside the app `HybridWeb.isAvailable` is `false` and every call rejects with
-`unsupported`, so the same page also works in a normal browser. TypeScript declarations ship in
-[`JavaScript/types/hybridweb.d.ts`](JavaScript/types/hybridweb.d.ts). To develop pages without the app,
-[`JavaScript/mock/hybridweb-mock.js`](JavaScript/mock/hybridweb-mock.js) fakes the native side in a desktop
-browser; try it with [`Example/BrowserPreview`](Example/BrowserPreview).
+`unsupported`, so the same page also works in a normal browser. Install the SDK, its browser mock and the
+TypeScript declarations (typed parameters and results for every built-in method) from npm:
+
+```bash
+npm install hybridweb-bridge
+```
+
+Try the mock with [`Example/BrowserPreview`](Example/BrowserPreview); the package is described in the
+[JavaScript README](JavaScript/README.md).
 
 Access rules decide *which pages* may call *which methods*. For business rules such as "signed-in users
 only", add a `HybridWebBridgeAuthorizing` object.

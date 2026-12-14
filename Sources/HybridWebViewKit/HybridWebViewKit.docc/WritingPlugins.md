@@ -139,6 +139,28 @@ plugins.useSystemUI(in: controller)
 description before it asks for permission. Missing descriptions and denied or restricted permissions map
 to dedicated error codes instead of crashing.
 
+### Declare types for your plugin
+
+Pages that use TypeScript, or `// @ts-check`, get parameter and result types for your plugin when you add its
+methods and events to the SDK's global interfaces. Put a declaration file next to the page scripts:
+
+```ts
+// greeting.d.ts
+declare global {
+  interface HybridWebMethodMap {
+    'greeting.hello': { params: { name: string }; result: { text: string } };
+  }
+  interface HybridWebEventMap {
+    'greeting.changed': { count: number };
+  }
+}
+export {};
+```
+
+After that, `HybridWeb.call('greeting.hello', { name: 'Ada' })` resolves to `{ text: string }`, and the browser
+mock's `handle('greeting.hello', …)` infers the same types. Write the `params` and `result` shapes from your
+plugin's `Codable` types. See <doc:JavaScriptSDK> for the `hybridweb-bridge` package and the mock.
+
 ### Test your plugin
 
 The `HybridWebBridgeTesting` product drives the production bridge code with real messages and no web
