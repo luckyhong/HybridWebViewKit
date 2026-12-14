@@ -9,5 +9,5 @@
     "skipLibCheck": false,
     "types": []
   },
-  "include": ["../types/*.d.ts", "*.ts"]
+  "include": ["../types/*.d.ts", "*.ts", "../../Example/BrowserPreview/greeting.d.ts"]
 }

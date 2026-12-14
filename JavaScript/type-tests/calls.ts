@@ -1,15 +1,8 @@
 // Type tests for HybridWeb.call / on / has. Compiled with `tsc`; `@ts-expect-error` lines must fail to compile.
 import type { HybridWebMethodMap, HybridWebEventMap } from '../types/hybridweb.js';
 
-// A host plugin added by declaration merging, as documented.
-declare global {
-  interface HybridWebMethodMap {
-    'greeting.hello': { params: { name: string }; result: { text: string } };
-  }
-  interface HybridWebEventMap {
-    'greeting.changed': { count: number };
-  }
-}
+// The host plugin 'greeting.*' is declared by Example/BrowserPreview/greeting.d.ts (included by the tsconfig files),
+// the same declaration merging that the documentation shows.
 
 async function calls(): Promise<void> {
   const stored: { value: string | null } = await HybridWeb.call('storage.get', { key: 'a' });
@@ -39,7 +32,10 @@ async function calls(): Promise<void> {
   // Methods without declared types keep the loose overload.
   const custom: { n: number } = await HybridWeb.call<{ n: number }>('custom.method');
   const unknownResult: unknown = await HybridWeb.call('custom.other', { any: 'thing' });
-  void [custom, unknownResult];
+  // An explicit result type opts out of per-method typing, also for declared names (code written against the
+  // 1.0 types keeps compiling).
+  const legacy: { value: string } = await HybridWeb.call<{ value: string }>('storage.get', { key: 1 });
+  void [custom, unknownResult, legacy];
 
   // A merged host plugin is typed as well.
   const hello: { text: string } = await HybridWeb.call('greeting.hello', { name: 'Ada' });

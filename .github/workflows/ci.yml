@@ -31,6 +31,9 @@ jobs:
         run: node --test JavaScript/test/*.test.mjs
       - name: Built-in plugin typings match the manifest
         run: node JavaScript/scripts/check-types.mjs
+      - name: npm package contents
+        # `npm pack --dry-run` needs no login and uploads nothing.
+        run: node JavaScript/scripts/check-npm-package.mjs
       - name: TypeScript declarations
         # TypeScript is installed in a temporary directory only: it is not a dependency of the package.
         run: |
