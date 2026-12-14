@@ -3,7 +3,7 @@ import HybridWebCore
 import HybridWebRuntime
 import UIKit
 
-/// `haptics`: `impact {"style": "light" | "medium" | "heavy" | "soft" | "rigid"}`,
+/// `haptics`: `impact {"style"?: "light" | "medium" | "heavy" | "soft" | "rigid"}` (default `medium`),
 /// `notification {"type": "success" | "warning" | "error"}` and `selection`.
 @MainActor
 public final class HybridWebHapticsPlugin: HybridWebBridgePlugin {

@@ -1,4 +1,13 @@
 // Type declarations for the HybridWeb JavaScript SDK (src/hybridweb-bridge.js).
+/// <reference path="./builtin-plugins.d.ts" />
+export type {
+  MethodMap as HybridWebMethodMap,
+  EventMap as HybridWebEventMap,
+  HybridWebImage,
+  HybridWebNetworkStatus,
+  HybridWebSafeArea,
+  HybridWebNavigationButton
+} from './builtin-plugins';
 
 /** A stable error code. Codes are only ever added; plugins may add `namespace.code` codes. */
 export type HybridWebErrorCode =
@@ -43,6 +52,22 @@ export interface HybridWebCallOptions {
   timeout?: number;
 }
 
+/**
+ * The arguments after the method name: none for a method without parameters, optional when every
+ * parameter is optional, required otherwise.
+ */
+export type HybridWebCallArgs<
+  M extends keyof HybridWebMethodMap,
+  P = HybridWebMethodMap[M]['params']
+> = [P] extends [void]
+  ? [params?: undefined, options?: HybridWebCallOptions]
+  : {} extends P
+    ? [params?: P, options?: HybridWebCallOptions]
+    : [params: P, options?: HybridWebCallOptions];
+
+/** `unknown` unless `Name` is a key of `Map`; `never` for those, which makes `Name & HybridWebUndeclared<…>` reject them. */
+export type HybridWebUndeclared<Name extends string, Map> = [Name] extends [keyof Map] ? never : unknown;
+
 export interface HybridWebAPI {
   /** Version of this SDK. */
   readonly sdkVersion: string;
@@ -50,12 +75,20 @@ export interface HybridWebAPI {
   readonly isAvailable: boolean;
   /** Completes the handshake once. Rejects with `unsupported` outside the app. */
   ready(): Promise<HybridWebSessionInfo>;
-  /** Calls `namespace.method` with JSON-serializable parameters. */
-  call<Result = unknown>(method: string, params?: unknown, options?: HybridWebCallOptions): Promise<Result>;
+  /** Calls a method declared in `HybridWebMethodMap`; parameters and result are typed. */
+  call<M extends keyof HybridWebMethodMap>(method: M, ...args: HybridWebCallArgs<M>): Promise<HybridWebMethodMap[M]['result']>;
+  /**
+   * Calls `namespace.method` with JSON-serializable parameters; for methods without declared types. Names
+   * declared in `HybridWebMethodMap` are rejected here (unless you pass an explicit `Result`), so wrong
+   * parameters for a declared method are reported instead of falling through to this loose overload.
+   */
+  call<Result = unknown, M extends string = string>(method: M & HybridWebUndeclared<M, HybridWebMethodMap>, params?: unknown, options?: HybridWebCallOptions): Promise<Result>;
   /** Whether the app offers `method`; `false` until `ready()` resolved. */
-  has(method: string): boolean;
-  /** Subscribes to `namespace.event`; returns a function that unsubscribes. */
-  on<Data = unknown>(event: string, listener: (data: Data) => void): () => void;
+  has(method: keyof HybridWebMethodMap | (string & {})): boolean;
+  /** Subscribes to an event declared in `HybridWebEventMap`; returns a function that unsubscribes. */
+  on<E extends keyof HybridWebEventMap>(event: E, listener: (data: HybridWebEventMap[E]) => void): () => void;
+  /** Subscribes to `namespace.event`; for events without declared types (declared names are rejected, as for `call`). */
+  on<Data = unknown, E extends string = string>(event: E & HybridWebUndeclared<E, HybridWebEventMap>, listener: (data: Data) => void): () => void;
   /** Removes a listener added with `on`. */
   off(event: string, listener: (data: never) => void): void;
   readonly HybridWebError: typeof HybridWebError;
@@ -65,4 +98,6 @@ declare global {
   interface Window {
     readonly HybridWeb: HybridWebAPI;
   }
+  /** The SDK, as a global of the page (the same object as `window.HybridWeb`). */
+  const HybridWeb: HybridWebAPI;
 }
