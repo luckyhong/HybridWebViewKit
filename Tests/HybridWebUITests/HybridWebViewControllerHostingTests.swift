@@ -76,6 +76,26 @@ final class HybridWebViewControllerHostingTests: XCTestCase {
         XCTAssertTrue(navigation.topViewController === controller, "The handler decides, the controller is not popped")
     }
 
+    func testCloseRequestWithoutHandlerPopsWithoutManagingNavigationItem() async throws {
+        let session = try makeSession()
+        let controller = HybridWebViewController(session: session)
+        controller.managesNavigationItem = false
+        let navigation = pushed(controller)
+        var titles: [String?] = []
+        let observation = controller.navigationItem.observe(\.title, options: [.new]) { _, change in
+            titles.append(change.newValue.flatMap { $0 })
+        }
+        try await session.waitForState { $0.phase == .finished && $0.title == "Page" }
+        _ = try await session.evaluateJavaScriptForTesting("window.close(); true")
+        for _ in 0..<50 where navigation.topViewController === controller {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        observation.invalidate()
+        XCTAssertFalse(navigation.topViewController === controller, "The close request pops the controller")
+        XCTAssertNil(controller.navigationItem.title)
+        XCTAssertTrue(titles.isEmpty, "The title was never written: \(titles)")
+    }
+
     func testSwiftUIHostedControllerTakesOverItsPredecessorsPresenters() throws {
         let session = try makeSession()
         let first = HybridWebViewController(session: session)

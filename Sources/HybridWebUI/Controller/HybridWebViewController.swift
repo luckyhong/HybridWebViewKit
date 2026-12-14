@@ -117,7 +117,7 @@ public final class HybridWebViewController: UIViewController {
                     if let handler = self.closeRequestHandler {
                         handler()
                     } else {
-                        self.navigationItemCoordinator.performClose()
+                        self.leaveContainer()
                     }
                 }
             }
@@ -228,7 +228,27 @@ public final class HybridWebViewController: UIViewController {
     /// Closes the popup, then leaves its container, as a user who closes the window expects.
     @objc private func closePopupTapped() {
         session.close()
-        navigationItemCoordinator.performClose()
+        leaveContainer()
+    }
+
+    /// Leaves the container like the close button. Without `managesNavigationItem` the navigation item
+    /// coordinator is never created, so the decision is made here the way it makes it.
+    private func leaveContainer() {
+        if managesNavigationItem {
+            navigationItemCoordinator.performClose()
+            return
+        }
+        let stack = navigationController?.viewControllers ?? []
+        let canPop = stack.count > 1 && stack.first !== self
+        let container: UIViewController = navigationController ?? self
+        switch HybridWebBackAction.resolveClose(canPop: canPop, isPresented: container.presentingViewController != nil) {
+        case .popViewController:
+            navigationController?.popViewController(animated: true)
+        case .dismiss:
+            container.dismiss(animated: true)
+        default:
+            break
+        }
     }
 
     private func render(_ state: HybridWebState) {
