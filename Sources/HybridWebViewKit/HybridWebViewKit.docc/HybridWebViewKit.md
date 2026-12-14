@@ -144,5 +144,6 @@ Built-in bridge plugins live in the separate products `HybridWebCapabilities` an
 - ``HybridWebEventRecord``
 - ``HybridWebEvent``
 - ``HybridWebPopupEvent``
+- ``HybridWebExternalAuthenticationEvent``
 - ``HybridWebRedactedURL``
 - ``HybridWebError``

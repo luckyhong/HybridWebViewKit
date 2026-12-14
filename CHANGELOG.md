@@ -81,6 +81,24 @@ All notable changes to this package are documented here. The project follows
   behavior are unaffected.
 - Documentation and Example: popup windows in the Security Model and Migrating from WKWebView articles,
   and a Popup windows demo.
+- External sign-in in `HybridWebCapabilities`: `HybridWebExternalAuthenticator` hands identity-provider
+  pages that refuse embedded web views to `ASWebAuthenticationSession`. Add its `navigationPolicy` to the
+  host policies and make it the session's `routeHandler` (both held weakly; URLs that match no rule go to
+  `fallbackRouteHandler`). `HybridWebExternalAuthenticationRule` describes a provider: `hosts(_:pathPrefix:callback:prefersEphemeralSession:)`
+  matches `https` URLs on exact hosts (case-insensitive, port ignored) whose percent-decoded path equals the
+  prefix or continues below it at a `/`, or pass your own `matches` closure; only main-frame navigations and
+  new-window requests are routed. Callbacks are a custom scheme, or an `https` host and path on iOS 17.4 and
+  later (`HybridWebExternalAuthenticationError.httpsCallbackUnavailable` earlier, `.emptyCallbackScheme`
+  for an empty scheme). Results (`HybridWebExternalAuthenticationResult`: `.callback`, `.cancelled`,
+  `.failed`) go to the optional `completion`; without one, a callback the session may show (a trusted origin
+  in hybrid mode, `http` or `https` in browser mode) is loaded and any other is dropped. One sign-in runs
+  at a time. A hand-off started by a popup's navigation belongs to the popup's opener. Closing the owning
+  session cancels the sign-in without delivering a result. Diagnostics: `HybridWebEvent.externalAuthentication(_:)`
+  with `HybridWebExternalAuthenticationEvent`. Only redirect-style sign-in can be handed off; flows that
+  report through `window.opener.postMessage` need `.popup`. `scripts/check_package.py` allows
+  `AuthenticationServices`.
+- Documentation and Example: an External sign-in section in the Authentication Challenges article, and an
+  External sign-in demo with a placeholder provider.
 
 ### Changed
 - After `HybridWebSession.close()`, the web view keeps an internal navigation delegate that cancels every
@@ -89,7 +107,7 @@ All notable changes to this package are documented here. The project follows
   ran unchecked. `close()` also sets `authenticationHandler` to `nil`.
 - Source-breaking for exhaustive `switch` statements: new cases `HybridWebEvent.publicKeyPinMismatch(host:reason:)`,
   `HybridWebEvent.cookieSyncRejected(name:domain:)`, `HybridWebConfigurationError.invalidPublicKeyPin(_:)`,
-  `.publicKeyPinsRequireIsolatedDataStore` and `.conflictingPublicKeyPins`, `HybridWebNewWindowBehavior.popup`
+  `.publicKeyPinsRequireIsolatedDataStore` and `.conflictingPublicKeyPins`, `HybridWebNewWindowBehavior.popup`,
   `HybridWebEvent.popup(_:)` (`HybridWebPopupEvent`) and
   `HybridWebEvent.externalAuthentication(_:)` (`HybridWebExternalAuthenticationEvent`).
 

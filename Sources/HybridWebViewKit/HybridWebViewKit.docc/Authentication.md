@@ -1,7 +1,7 @@
 # Authentication Challenges
 
-Answer HTTP authentication and client certificate requests, pin the public keys of your servers, and
-share cookies between the app and the page.
+Answer HTTP authentication and client certificate requests, pin the public keys of your servers, share
+cookies between the app and the page, and hand identity-provider sign-in to the system.
 
 ## Overview
 
@@ -225,6 +225,81 @@ both variants, and deleting the cookie deletes both.
 Foundation reports both `SameSite=None` and a missing `SameSite` attribute as no policy, so
 ``HybridWebCookie/sameSite`` is `nil` for both, and such a cookie is written to the other side without a
 `SameSite` attribute.
+
+### External sign-in
+
+Identity providers such as Google refuse to sign people in inside embedded web views, so their sign-in
+page cannot simply load in the session. `HybridWebExternalAuthenticator`, in the `HybridWebCapabilities`
+product, hands such pages to the system's authentication session (`ASWebAuthenticationSession`): when the
+page sends its main frame or a new window to a matching address, the navigation is routed to the system's
+sign-in sheet instead, and the provider's redirect to the callback ends the sheet.
+
+```swift
+import HybridWebCapabilities
+
+let rule = try HybridWebExternalAuthenticationRule.hosts(
+    ["accounts.example.com"],
+    pathPrefix: "/oauth",
+    callback: .customScheme("com.example.app")
+)
+let authenticator = HybridWebExternalAuthenticator(rules: [rule], fallbackRouteHandler: router) { result, session in
+    guard case .callback(let callbackURL) = result else { return }
+    // Exchange the code from `callbackURL` natively, then load a trusted page or pass the outcome to the page.
+}
+configuration.navigation.hostPolicies.append(authenticator.navigationPolicy)
+let session = try HybridWebSession(configuration: configuration, plugins: plugins)
+session.routeHandler = authenticator
+self.authenticator = authenticator // The session holds its route handler weakly.
+```
+
+- **Wiring.** Add `navigationPolicy` to the host policies and make the authenticator the session's route
+  handler. Pass the route handler you had before as `fallbackRouteHandler`: it receives every URL that
+  matches no rule, including routes the page requests through the router plugin. The session holds its
+  route handler weakly and the authenticator holds the fallback weakly, so keep a strong reference to the
+  authenticator. One authenticator can serve several sessions.
+- **Matching.** `hosts(_:pathPrefix:callback:prefersEphemeralSession:)` matches only `https` URLs whose
+  host is one of the given hosts exactly (case-insensitive, no subdomains, port ignored) and whose path,
+  compared after percent-decoding, equals the prefix or continues below it at a `/` (`/oauth` matches
+  `/oauth/authorize` but not `/oauthx`). Write your own test with
+  `HybridWebExternalAuthenticationRule.init(callback:prefersEphemeralSession:matches:)`. Only main-frame
+  navigations and new-window requests are matched, never subframes.
+- **Results.** With a `completion`, it receives every result (`HybridWebExternalAuthenticationResult`:
+  `.callback(URL)`, `.cancelled` or `.failed(String)`) with the session, and the authenticator loads
+  nothing. Without one, a callback URL is loaded in the session when the session may show it: in hybrid
+  mode when its origin is trusted, in browser mode when it is `http` or `https`; any other callback is
+  dropped and recorded as ``HybridWebExternalAuthenticationEvent/callbackDropped``. A custom-scheme
+  callback is therefore always dropped by the default handling, so with such callbacks provide a
+  `completion`: exchange the code natively, then load a trusted URL or pass the result to the page.
+- **One at a time.** The system shows one sign-in at a time. A second hand-off while one is running is
+  refused (the route returns `false`) and recorded as ``HybridWebExternalAuthenticationEvent/busy``.
+- **Popups.** A popup's routed first navigation ends the popup, for example when a page opens an empty
+  window and then sends it to the provider. Such a hand-off belongs to the popup's opener: the opener's
+  window presents the sheet, the opener's closing cancels it, and the default handling and `completion`
+  use the opener. Once the opener is gone, the popup owns the hand-off, which then ends with it.
+- **Closing.** When the session that owns the hand-off closes, the system's sheet is cancelled, and
+  neither `completion` nor the default handling runs. Each hand-off delivers its result at most once.
+- **Diagnostics.** ``HybridWebEvent/externalAuthentication(_:)`` records when a sign-in starts, is busy,
+  is cancelled, fails or has its callback dropped.
+
+#### What can be handed off
+
+- **Redirect-style sign-in only.** The page sends its main frame or a new window to the provider, and the
+  provider redirects to the callback URL. The authenticator does not rewrite URLs, so the web side must
+  cooperate: inside the app, the page has to use the rule's callback as its `redirect_uri`.
+- **Callbacks.** A `.customScheme` callback works on iOS 15 and later. An `.https(host:path:)` callback
+  needs iOS 17.4 or later (creating such a rule earlier throws
+  `HybridWebExternalAuthenticationError.httpsCallbackUnavailable`), and the app must list the callback's
+  host as a `webcredentials` associated domain.
+- **Not `postMessage` flows.** A provider that opens a popup and reports back through
+  `window.opener.postMessage` cannot be handed off, because the system's sheet cannot post messages to the
+  page. Show such flows as popups with ``HybridWebNewWindowBehavior/popup`` instead. If the provider refuses
+  even that embedded popup, the page has to switch to a redirect-style sign-in.
+- **Untrusted providers in hybrid mode.** The rule for untrusted origins runs before host policies. With
+  ``HybridWebNavigationConfiguration/untrustedNavigationInHybridMode`` set to `.cancel` or
+  `.openExternally`, a navigation to a provider outside the trusted origins is cancelled or opened in
+  Safari before the authenticator can route it. Handing off such a provider needs the default
+  ``HybridWebUntrustedNavigationBehavior/allowWithoutBridge``. Do not add the provider to the trusted
+  origins to get around this: its pages would then get the bridge.
 
 ## Topics
 
