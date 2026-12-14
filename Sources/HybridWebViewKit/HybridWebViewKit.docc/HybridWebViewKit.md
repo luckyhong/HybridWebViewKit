@@ -33,7 +33,8 @@ navigationController?.pushViewController(controller, animated: true)
 The umbrella module `HybridWebViewKit` re-exports `HybridWebCore`, `HybridWebRuntime` and `HybridWebUI`.
 Built-in bridge plugins live in the separate products `HybridWebCapabilities` and
 `HybridWebDeviceCapabilities`, so apps that do not use them carry no extra code. SwiftUI apps add
-`HybridWebSwiftUI`; see <doc:SwiftUI>.
+`HybridWebSwiftUI`; see <doc:SwiftUI>. Plugin authors add `HybridWebBridgeTesting` to their test
+targets; see <doc:TestingPlugins>.
 
 ## Topics
 
@@ -50,6 +51,7 @@ Built-in bridge plugins live in the separate products `HybridWebCapabilities` an
 ### Bridge
 
 - <doc:WritingPlugins>
+- <doc:TestingPlugins>
 - <doc:JavaScriptSDK>
 - ``HybridWebBridgePlugin``
 - ``HybridWebBridgeMethod``

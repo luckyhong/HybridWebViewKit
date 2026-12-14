@@ -104,6 +104,10 @@ targets: [
         // Optional SwiftUI container:
         .product(name: "HybridWebSwiftUI", package: "HybridWebViewKit"),
     ]),
+    // Plugin unit tests (test targets only):
+    .testTarget(name: "MyAppTests", dependencies: [
+        .product(name: "HybridWebBridgeTesting", package: "HybridWebViewKit"),
+    ]),
 ]
 ```
 
@@ -113,6 +117,7 @@ targets: [
 | `HybridWebCapabilities` | Built-in bridge plugins that need no privacy usage descriptions |
 | `HybridWebDeviceCapabilities` | Camera, photo library and location plugins (require usage descriptions) |
 | `HybridWebSwiftUI` | `HybridWebContainer` and session state objects for SwiftUI |
+| `HybridWebBridgeTesting` | `HybridWebBridgeTestHarness` for unit-testing bridge plugins without a web view; test targets only, may change before 1.0 |
 
 ## Quick start
 
@@ -342,6 +347,7 @@ graph TD
 | `HybridWebCapabilities` | Built-in bridge plugins and their replaceable host services. |
 | `HybridWebDeviceCapabilities` | Plugins that need privacy usage descriptions. |
 | `HybridWebSwiftUI` | `HybridWebContainer` and the session state objects; wraps `HybridWebViewController` for SwiftUI. |
+| `HybridWebBridgeTesting` | `HybridWebBridgeTestHarness`: drives the bridge with real messages and no web view, for plugin unit tests. |
 
 Layering is enforced by the compiler through target dependencies, and by
 [`scripts/check_package.py`](scripts/check_package.py) for what the compiler cannot check.

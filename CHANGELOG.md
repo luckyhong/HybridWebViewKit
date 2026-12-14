@@ -127,6 +127,21 @@ All notable changes to this package are documented here. The project follows
     dismissing when the page asks to close. Defaults keep the previous behavior.
 - Documentation and Example: a SwiftUI article (state objects, the navigation bar, close requests, popups and
   a page buttons adapter for `HybridWebNavigationBarHosting`), README sections, and a SwiftUI container demo.
+- Plugin unit tests without a web view, in the new product `HybridWebBridgeTesting` for test targets. It may
+  change before 1.0, and every change will be named here.
+  - `HybridWebBridgeTestHarness` creates its own hybrid session and sends calls into the production bridge
+    code as JSON text: `call`, `callResult`, `start` (returns a `HybridWebBridgeTestPendingCall`), `sendRaw`,
+    `handshake`, `simulateDocumentChange`, `close`, plus `emittedEvents`, `waitForEvent` and `diagnostics`.
+    Access rules, the handshake, limits and timeouts are those of a real page; the harness has no way to skip
+    them and only operates on the session it creates.
+  - `HybridWebBridgeTestFrame`, `HybridWebBridgeTestResponse`, `HybridWebBridgeTestEvent` and
+    `HybridWebBridgeTestTimeout` describe the calling frame, replies, recorded events and a timed-out wait.
+    The product imports neither XCTest nor Swift Testing.
+  - The bridge kernel and its frame type, plus an event observation hook on the session, became `package`
+    level for the harness. No other public API changed.
+- Documentation and Example: a Testing Bridge Plugins article, a test section in Writing Plugins, and
+  `HybridWebDemoTests` in the Example project, which tests the demo's `GreetingPlugin` with the harness.
+  The package's own storage and navigation plugin tests now use the harness.
 
 ### Changed
 - After `HybridWebSession.close()`, the web view keeps an internal navigation delegate that cancels every

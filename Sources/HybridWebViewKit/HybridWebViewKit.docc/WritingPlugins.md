@@ -132,3 +132,21 @@ plugins.useSystemUI(in: controller)
 `HybridWebDeviceCapabilities` adds `camera`, `album` and `location`. Each checks the Info.plist usage
 description before it asks for permission. Missing descriptions and denied or restricted permissions map
 to dedicated error codes instead of crashing.
+
+### Test your plugin
+
+The `HybridWebBridgeTesting` product drives the production bridge code with real messages and no web
+view, so a plugin test checks access rules, parameter validation, results and events in a few lines:
+
+```swift
+let harness = try HybridWebBridgeTestHarness(
+    accessRules: [HybridWebBridgeAccessRule(origin: .exact(app))],
+    plugins: [GreetingPlugin()]
+)
+defer { harness.close() }
+let reply = try await harness.callResult("greeting.hello", params: ["name": "Ada"],
+                                         from: .main(app), as: GreetingPlugin.Reply.self)
+let event = try await harness.waitForEvent("greeting.changed")
+```
+
+See <doc:TestingPlugins> for frames, the handshake, events and the other parts of the API.
