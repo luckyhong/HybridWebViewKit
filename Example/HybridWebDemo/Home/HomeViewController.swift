@@ -68,7 +68,7 @@ final class HomeViewController: UITableViewController {
 
     private func makeHeader() -> UIView {
         let tagline = UILabel()
-        tagline.text = "A secure, composable WKWebView container. Every demo below runs offline in this app."
+        tagline.text = "A secure, composable WKWebView container. Every demo below works offline in this app."
         tagline.font = .preferredFont(forTextStyle: .subheadline)
         tagline.textColor = .secondaryLabel
 
