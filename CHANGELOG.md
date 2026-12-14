@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The project follows
 ## [Unreleased]
 
 ### Added
+- JavaScript browser mock `JavaScript/mock/hybridweb-mock.js` (`HybridWebMock`, types in
+  `JavaScript/types/hybridweb-mock.d.ts`): fakes the native transport so pages that use the SDK run in a
+  desktop browser, with handlers, failures, denied methods, events, latency, timeouts, message size limits and
+  simulated navigation. It installs only on development hosts (`localhost`, `127.0.0.1`, `[::1]`,
+  `*.localhost`, `*.test`, `file:`, plus `allowedHosts`) and never inside the app. Not part of the app's
+  resources; `Example/BrowserPreview` shows it with the demo page.
 - `HybridWebSession.authenticationHandler` (`HybridWebAuthenticationChallengeHandling`) answers the
   authentication challenges of the web view and its downloads. Without a handler, challenges are now
   answered explicitly with `performDefaultHandling`. Before, the session did not implement the challenge
