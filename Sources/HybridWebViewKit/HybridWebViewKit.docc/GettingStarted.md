@@ -27,7 +27,8 @@ targets: [
 ]
 ```
 
-Add `HybridWebCapabilities` or `HybridWebDeviceCapabilities` only when you use their built-in plugins.
+Add `HybridWebCapabilities` or `HybridWebDeviceCapabilities` only when you use their built-in plugins, and
+`HybridWebSwiftUI` when you show web content from SwiftUI (see <doc:SwiftUI>).
 
 ### Show a web page
 

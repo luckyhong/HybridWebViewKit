@@ -60,6 +60,8 @@ splits those concerns and makes trust explicit:
 - **Composable UI.** An embeddable `HybridWebView` (fill or self-sizing), a ready-made
   `HybridWebViewController`, and reusable parts: progress bar, toolbar, navigation item coordinator
   and page state view.
+- **SwiftUI container.** `HybridWebContainer` shows a host-owned session in SwiftUI with title, back and
+  close buttons; `HybridWebSessionObject` and `HybridWebSessionModel` (iOS 17) publish its state.
 - **Modern Swift.** Swift 6 language mode with complete concurrency checking, no `@unchecked Sendable`,
   no singletons, and **zero third-party dependencies** (Apple system frameworks only).
 - **Well tested.** 220+ XCTest cases run on the iOS Simulator without an app host, including real
@@ -99,6 +101,8 @@ targets: [
         // Optional built-in bridge plugins:
         .product(name: "HybridWebCapabilities", package: "HybridWebViewKit"),
         .product(name: "HybridWebDeviceCapabilities", package: "HybridWebViewKit"),
+        // Optional SwiftUI container:
+        .product(name: "HybridWebSwiftUI", package: "HybridWebViewKit"),
     ]),
 ]
 ```
@@ -108,6 +112,7 @@ targets: [
 | `HybridWebViewKit` | Core models, runtime and UI (umbrella module) |
 | `HybridWebCapabilities` | Built-in bridge plugins that need no privacy usage descriptions |
 | `HybridWebDeviceCapabilities` | Camera, photo library and location plugins (require usage descriptions) |
+| `HybridWebSwiftUI` | `HybridWebContainer` and session state objects for SwiftUI |
 
 ## Quick start
 
@@ -285,6 +290,33 @@ session.load()
 Self-sizing views report their content height (also when it shrinks), and `unloadContent()` /
 `restoreContentIfNeeded()` release memory for off-screen pages.
 
+### SwiftUI
+
+Add the `HybridWebSwiftUI` product. The container shows a session you own; a state object keeps it alive
+and publishes its state:
+
+```swift
+import HybridWebSwiftUI
+import HybridWebViewKit
+import SwiftUI
+
+struct HelpScreen: View {
+    @StateObject private var sessionObject: HybridWebSessionObject
+
+    init(session: HybridWebSession) {
+        _sessionObject = StateObject(wrappedValue: HybridWebSessionObject(session: session))
+    }
+
+    var body: some View {
+        HybridWebContainer(session: sessionObject.session)
+            .onCloseRequest { /* the page asked to close */ }
+    }
+}
+```
+
+On iOS 17, `HybridWebSessionModel` does the same with Observation; create it once, as described in the
+SwiftUI article of the documentation.
+
 ## Architecture
 
 ```mermaid
@@ -298,6 +330,8 @@ graph TD
     Cap[HybridWebCapabilities] --> UI
     Cap --> Runtime
     Dev[HybridWebDeviceCapabilities] --> Cap
+    SUI[HybridWebSwiftUI] --> UI
+    SUI --> Runtime
 ```
 
 | Module | Responsibility |
@@ -307,6 +341,7 @@ graph TD
 | `HybridWebUI` | `HybridWebView`, `HybridWebViewController` and reusable UI parts, dialogs, file preview. |
 | `HybridWebCapabilities` | Built-in bridge plugins and their replaceable host services. |
 | `HybridWebDeviceCapabilities` | Plugins that need privacy usage descriptions. |
+| `HybridWebSwiftUI` | `HybridWebContainer` and the session state objects; wraps `HybridWebViewController` for SwiftUI. |
 
 Layering is enforced by the compiler through target dependencies, and by
 [`scripts/check_package.py`](scripts/check_package.py) for what the compiler cannot check.
@@ -314,7 +349,7 @@ Layering is enforced by the compiler through target dependencies, and by
 ## Documentation
 
 The DocC catalog in [`Sources/HybridWebViewKit/HybridWebViewKit.docc`](Sources/HybridWebViewKit/HybridWebViewKit.docc)
-covers getting started, session modes, the security model, writing plugins, the JavaScript SDK and
+covers getting started, session modes, the security model, SwiftUI, writing plugins, the JavaScript SDK and
 migrating from a custom `WKWebView` controller. Build it locally:
 
 ```bash
@@ -328,7 +363,7 @@ The JavaScript SDK has its own [README](JavaScript/README.md).
 
 [`Example/`](Example) contains a UIKit app that shows each mode: a browser page, a self-sizing local
 document that follows dark mode, a hybrid page served from a virtual host with the standard plugins and
-a custom plugin, and a navigation policy.
+a custom plugin, a navigation policy and a SwiftUI container.
 
 ```bash
 open Example/HybridWebDemo.xcodeproj

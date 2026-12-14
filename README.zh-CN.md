@@ -35,6 +35,8 @@ JavaScript 桥与原生通信的可信 Hybrid 页面。
   业务规则由宿主 App 接入。
 - **可组合的 UI。** 可嵌入的 `HybridWebView`（铺满或自适应高度）、开箱即用的 `HybridWebViewController`，
   以及进度条、工具栏、导航项协调器、页面状态视图等可复用部件。
+- **SwiftUI 容器。** `HybridWebContainer` 把宿主持有的会话显示在 SwiftUI 中，带标题、返回与关闭按钮；
+  `HybridWebSessionObject` 与 `HybridWebSessionModel`（iOS 17）发布会话状态。
 - **现代 Swift。** Swift 6 语言模式 + 完整并发检查，无 `@unchecked Sendable`、无单例，**零三方依赖**
   （只用 Apple 系统框架）。
 - **测试充分。** 220+ 个 XCTest 在 iOS 模拟器上无宿主运行，包含基于本地 HTTP 服务的真实 `WKWebView` 加载；
@@ -72,6 +74,8 @@ targets: [
         // 可选的内置桥插件：
         .product(name: "HybridWebCapabilities", package: "HybridWebViewKit"),
         .product(name: "HybridWebDeviceCapabilities", package: "HybridWebViewKit"),
+        // 可选的 SwiftUI 容器：
+        .product(name: "HybridWebSwiftUI", package: "HybridWebViewKit"),
     ]),
 ]
 ```
@@ -81,6 +85,7 @@ targets: [
 | `HybridWebViewKit` | 核心模型、运行时与 UI（伞模块） |
 | `HybridWebCapabilities` | 不需要隐私用途说明的内置桥插件 |
 | `HybridWebDeviceCapabilities` | 相机、相册、定位插件（需要在 Info.plist 中声明用途说明） |
+| `HybridWebSwiftUI` | 面向 SwiftUI 的 `HybridWebContainer` 与会话状态对象 |
 
 ## 快速开始
 
@@ -250,6 +255,31 @@ session.load()
 自适应高度的视图会上报内容高度（内容变矮时同样上报）；`unloadContent()` / `restoreContentIfNeeded()`
 可以为离屏页面释放内存。
 
+### SwiftUI
+
+添加 `HybridWebSwiftUI` 产品。容器显示由你创建并持有的会话，状态对象负责让会话保持存活并发布其状态：
+
+```swift
+import HybridWebSwiftUI
+import HybridWebViewKit
+import SwiftUI
+
+struct HelpScreen: View {
+    @StateObject private var sessionObject: HybridWebSessionObject
+
+    init(session: HybridWebSession) {
+        _sessionObject = StateObject(wrappedValue: HybridWebSessionObject(session: session))
+    }
+
+    var body: some View {
+        HybridWebContainer(session: sessionObject.session)
+            .onCloseRequest { /* 页面请求关闭 */ }
+    }
+}
+```
+
+iOS 17 上可用 `HybridWebSessionModel`（基于 Observation），务必只创建一次，写法见文档中的 SwiftUI 文章。
+
 ## 架构
 
 ```mermaid
@@ -263,6 +293,8 @@ graph TD
     Cap[HybridWebCapabilities] --> UI
     Cap --> Runtime
     Dev[HybridWebDeviceCapabilities] --> Cap
+    SUI[HybridWebSwiftUI] --> UI
+    SUI --> Runtime
 ```
 
 | 模块 | 职责 |
@@ -272,6 +304,7 @@ graph TD
 | `HybridWebUI` | `HybridWebView`、`HybridWebViewController`、可复用 UI 部件、弹窗、文件预览。 |
 | `HybridWebCapabilities` | 内置桥插件及其可替换的宿主服务。 |
 | `HybridWebDeviceCapabilities` | 需要隐私用途说明的插件。 |
+| `HybridWebSwiftUI` | `HybridWebContainer` 与会话状态对象；为 SwiftUI 包装 `HybridWebViewController`。 |
 
 分层由 target 依赖在编译期约束；编译器管不到的部分由 [`scripts/check_package.py`](scripts/check_package.py) 检查。
 
@@ -290,7 +323,7 @@ JS SDK 另有 [README](JavaScript/README.md)。
 ## 示例 App
 
 [`Example/`](Example) 是一个 UIKit 示例，逐一演示各模式：浏览器页面、跟随深色模式的自适应高度本地文档、
-由虚拟主机提供并接入标准插件和自定义插件的 Hybrid 页面，以及导航策略。
+由虚拟主机提供并接入标准插件和自定义插件的 Hybrid 页面、导航策略，以及 SwiftUI 容器。
 
 ```bash
 open Example/HybridWebDemo.xcodeproj

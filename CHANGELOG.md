@@ -107,12 +107,35 @@ All notable changes to this package are documented here. The project follows
   `window.opener.postMessage` need `.popup`. `scripts/check_package.py` allows `AuthenticationServices`.
 - Documentation and Example: an External sign-in section in the Authentication Challenges article, and an
   External sign-in demo with a placeholder provider.
+- SwiftUI support in the new product `HybridWebSwiftUI` (iOS 15 and later):
+  - `HybridWebContainer(session:navigationBar:prepare:)` shows a session the host owns in a
+    `HybridWebViewController`; it never creates or closes the session. `prepare` configures each controller
+    the container creates. `.onCloseRequest(_:)` handles `window.close()` and `navigation.close` (without it
+    the container calls the environment's `dismiss`), and `.backInterception(_:)` hands the back button to
+    the page and only takes effect with `HybridWebContainerNavigationBar.automatic`.
+  - `HybridWebContainerNavigationBar` (`.automatic`, `.none`) chooses whether the container manages the
+    navigation title and the back and close buttons. While the page has history the container hides the
+    system back button and shows its own, and the swipe-back gesture is disabled, as in the UIKit controller.
+    A close button appears only together with the in-page back button, in a sheet and also in a pushed
+    container, because SwiftUI cannot tell the two apart.
+  - `HybridWebSessionObject` (`ObservableObject`) and `HybridWebSessionModel` (Observation, iOS 17 and
+    later) publish a session's `state`. Both take `init(session:closesSessionOnRelease:)`, which defaults to
+    `true`: releasing the object closes the session, so only one state object per session may close it.
+    `scripts/check_package.py` allows `SwiftUI` and `Observation` only in this target and its tests.
+  - `HybridWebViewController.managesNavigationItem` (default `true`) lets a host such as SwiftUI own the
+    navigation bar, and `HybridWebViewController.closeRequestHandler` (default `nil`) replaces popping or
+    dismissing when the page asks to close. Defaults keep the previous behavior.
+- Documentation and Example: a SwiftUI article (state objects, the navigation bar, close requests, popups and
+  a page buttons adapter for `HybridWebNavigationBarHosting`), README sections, and a SwiftUI container demo.
 
 ### Changed
 - After `HybridWebSession.close()`, the web view keeps an internal navigation delegate that cancels every
   navigation action, navigation response and authentication challenge for as long as the session exists.
   Before, the closed session removed its navigation delegate, so a load started on the web view afterwards
   ran unchecked. `close()` also sets `authenticationHandler` to `nil`.
+- `HybridWebStandardPlugins.useSystemUI(in:)` no longer sets `navigation.host` on a `HybridWebViewController` whose
+  `managesNavigationItem` is `false`; the host that owns the navigation bar serves it. Controllers that manage
+  their navigation item behave as before.
 - Source-breaking for exhaustive `switch` statements: new cases `HybridWebEvent.publicKeyPinMismatch(host:reason:)`,
   `HybridWebEvent.cookieSyncRejected(name:domain:)`, `HybridWebConfigurationError.invalidPublicKeyPin(_:)`,
   `.publicKeyPinsRequireIsolatedDataStore` and `.conflictingPublicKeyPins`, `HybridWebNewWindowBehavior.popup`,
