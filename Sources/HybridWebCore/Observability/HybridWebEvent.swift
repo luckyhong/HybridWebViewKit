@@ -63,9 +63,10 @@ public enum HybridWebExternalAuthenticationEvent: Sendable, Equatable {
     /// before the result is handled, whether or not the host handles results itself; the URL is not part
     /// of the event.
     case callbackReceived
-    /// The default handling did not load the callback URL: it was not an `http` or `https` URL of a
-    /// browser-mode session, nor a trusted origin of a hybrid-mode session (for example a custom-scheme
-    /// callback). Not recorded when the host handles results itself.
+    /// The default handling did not load the callback URL: it matched a hand-off rule, which would start
+    /// another sign-in, or it was not an `http` or `https` URL of a browser-mode session, nor a trusted
+    /// origin of a hybrid-mode session (for example a custom-scheme callback). Not recorded when the host
+    /// handles results itself.
     case callbackDropped
     /// The person dismissed the system authentication session.
     case cancelled
