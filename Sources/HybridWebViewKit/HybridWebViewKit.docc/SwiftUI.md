@@ -26,12 +26,9 @@ import HybridWebViewKit
 import SwiftUI
 
 struct HelpScreen: View {
-    @StateObject private var sessionObject: HybridWebSessionObject
-
-    init() {
-        let session = try! HybridWebSession(configuration: .browser(URL(string: "https://example.com/help")!))
-        _sessionObject = StateObject(wrappedValue: HybridWebSessionObject(session: session))
-    }
+    @StateObject private var sessionObject = HybridWebSessionObject(
+        session: try! HybridWebSession(configuration: .browser(URL(string: "https://example.com/help")!))
+    )
 
     var body: some View {
         HybridWebContainer(session: sessionObject.session)
@@ -44,15 +41,19 @@ struct HelpScreen: View {
 loads the session the first time it appears while the session is still idle, as in UIKit; call
 `HybridWebSession/load()` yourself to start earlier. Removing the container, or passing it another
 session, leaves the previous session open. Do not call `unloadContent()` on a session that a container
-shows, and do not show one session in two containers at once: the container that appears last shows the
+shows: to free its memory, close the session and create a new one when the page is needed again. Do not show one session in two containers at once: the container that appears last shows the
 page and the other one stays blank. A session that is already closed is shown as it is: the container
 does not load it and its state stays `closed`.
 
 `prepare` runs once for each controller the container creates, before its view loads. Configure the
 controller there: `showsToolbar`, `showsFailureView`, or `plugins.useSystemUI(in:)` for the built-in
 plugins' system UI. Do not set `closesSessionOnRemoval` or `managesNavigationItem` back: the container
-turns both off, because the host owns the session and SwiftUI owns the navigation bar. A host dialog
-presenter must be assigned after the controller's view has loaded, not in `prepare`.
+turns both off, because the host owns the session and SwiftUI owns the navigation bar. The controller's
+`viewDidLoad` sets `session.dialogPresenter` to its own presenter, so a host dialog presenter set earlier
+in `prepare` is overwritten. The container does not load the view before `prepare` returns; set your
+other options first, then call `controller.loadViewIfNeeded()` in `prepare` and assign
+`session.dialogPresenter = presenter` after it. A popup presenter set in `prepare` is kept, because the
+controller only installs itself when `session.popupPresenter` is `nil`.
 
 ### Keep the session state
 
@@ -132,19 +133,39 @@ final class PopupPresenter: ObservableObject, HybridWebPopupPresenting {
     func dismiss(popup: HybridWebSession) { if self.popup === popup { self.popup = nil } }
 }
 
-HybridWebContainer(session: session)
-    .sheet(
-        item: Binding(get: { presenter.popup.map(PopupItem.init) }, set: { item in
-            // The user swiped the sheet down: close the popup, which the session does not do itself.
-            if item == nil { presenter.popup?.close(); presenter.popup = nil }
-        })
-    ) { item in
-        NavigationView { HybridWebContainer(session: item.session) }
+struct PopupItem: Identifiable {
+    let session: HybridWebSession
+    var id: ObjectIdentifier { ObjectIdentifier(session) }
+}
+
+struct SignInScreen: View {
+    let session: HybridWebSession
+    @StateObject private var presenter = PopupPresenter()
+
+    var body: some View {
+        HybridWebContainer(session: session, prepare: { _ in session.popupPresenter = presenter })
+            .sheet(
+                item: Binding(
+                    get: { presenter.popup.map(PopupItem.init) },
+                    set: { _ in presenter.popup?.close(); presenter.popup = nil }
+                )
+            ) { item in
+                NavigationView {
+                    HybridWebContainer(session: item.session, navigationBar: .none)
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarLeading) {
+                                // Closing through your own interface: the session then does not call `dismiss(popup:)`.
+                                Button("Close") { item.session.close(); presenter.popup = nil }
+                            }
+                        }
+                }
+            }
     }
+}
 ```
 
-where `PopupItem` is an `Identifiable` wrapper around the popup session. A popup is a child session that
-its opener manages: the container only shows it, and the sheet must not call `load()` on it.
+A popup is a child session that its opener manages: the container only shows it, and nothing may call
+`load()` on it. Swiping the sheet down sets the binding to `nil`, and the setter closes the popup then.
 
 ### Page buttons and back interception
 

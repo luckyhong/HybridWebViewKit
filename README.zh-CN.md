@@ -311,7 +311,7 @@ graph TD
 ## 文档
 
 DocC 文档位于 [`Sources/HybridWebViewKit/HybridWebViewKit.docc`](Sources/HybridWebViewKit/HybridWebViewKit.docc)（英文），
-包含入门、会话模式、安全模型、编写插件、JS SDK、从自定义 `WKWebView` 控制器迁移等文章。本地构建：
+包含入门、会话模式、安全模型、SwiftUI、编写插件、JS SDK、从自定义 `WKWebView` 控制器迁移等文章。本地构建：
 
 ```bash
 xcodebuild docbuild -scheme HybridWebViewKit-Package \
