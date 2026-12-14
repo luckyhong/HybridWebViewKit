@@ -93,7 +93,7 @@ Or add it to `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/luckyhong/HybridWebViewKit.git", from: "0.2.0"),
+    .package(url: "https://github.com/luckyhong/HybridWebViewKit.git", from: "0.3.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [

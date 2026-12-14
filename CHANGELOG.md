@@ -5,6 +5,8 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
 ### Added
 - JavaScript browser mock `JavaScript/mock/hybridweb-mock.js` (`HybridWebMock`, types in
   `JavaScript/types/hybridweb-mock.d.ts`): fakes the native transport so pages that use the SDK run in a
@@ -316,6 +318,7 @@ First public release.
 - Published as a standalone open-source repository under the MIT License, with GitHub Actions CI,
   contribution guidelines and `scripts/` for tests and package checks.
 
-[Unreleased]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/luckyhong/HybridWebViewKit/releases/tag/v0.1.0
