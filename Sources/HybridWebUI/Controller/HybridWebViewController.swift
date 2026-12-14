@@ -46,7 +46,10 @@ public final class HybridWebViewController: UIViewController {
     public var closesSessionOnRemoval = true
     /// Whether the controller manages its `navigationItem`: the title, the back and close buttons and the
     /// swipe-back gesture. Set to `false` when a host such as SwiftUI owns the navigation bar; the
-    /// controller then leaves it alone. Set before the view loads.
+    /// controller then neither writes the navigation item nor creates the coordinator on its own, and
+    /// ``HybridWebNavigationBarHosting/setBackInterception(_:)`` does nothing. A popup's controller then
+    /// has no close button either, so the host provides its own close control. Set before the view
+    /// loads.
     public var managesNavigationItem = true
     /// Called instead of leaving the container when the page asks to close, for example with
     /// `window.close()`. Without a handler the controller pops or dismisses itself. A popup's controller
@@ -91,10 +94,12 @@ public final class HybridWebViewController: UIViewController {
         if session.configuration.downloads.isEnabled, session.downloadHandler == nil {
             installBuiltInDownloadHandler()
         }
-        if session.isPopup, managesNavigationItem {
-            navigationItem.leftBarButtonItems = [
-                UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closePopupTapped)),
-            ]
+        if session.isPopup {
+            if managesNavigationItem {
+                navigationItem.leftBarButtonItems = [
+                    UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closePopupTapped)),
+                ]
+            }
         } else if session.popupPresenter == nil {
             session.popupPresenter = self
         }
@@ -134,8 +139,17 @@ public final class HybridWebViewController: UIViewController {
         // SwiftUI may show a new controller for the same session before this one disappears, or show this
         // one again after another took the web view: the visible controller serves the session.
         webContentView.reclaimWebView()
+        // Dialogs apply to popups too. A presenter the host set is left alone.
+        let currentDialogPresenter = session.dialogPresenter
+        if currentDialogPresenter == nil
+            || (currentDialogPresenter !== dialogPresenter
+                && (currentDialogPresenter as? HybridWebSystemDialogPresenter)?.presentingViewController
+                    is HybridWebViewController) {
+            session.dialogPresenter = dialogPresenter
+        }
         guard !session.isPopup else { return }
-        if session.popupPresenter == nil || (session.popupPresenter is HybridWebViewController && session.popupPresenter !== self) {
+        let current = session.popupPresenter as? HybridWebViewController
+        if session.popupPresenter == nil || (current != nil && current !== self && current?.session === session) {
             session.popupPresenter = self
         }
         if session.configuration.downloads.isEnabled, canTakeOverDownloadHandler {
@@ -155,9 +169,14 @@ public final class HybridWebViewController: UIViewController {
     }
 
     private func installBuiltInDownloadHandler() {
-        let handler = HybridWebFilePreviewDownloadHandler(presentingViewController: self)
-        handler.owningController = self
-        downloadHandler = handler
+        let handler: HybridWebFilePreviewDownloadHandler
+        if let existing = downloadHandler {
+            handler = existing
+        } else {
+            handler = HybridWebFilePreviewDownloadHandler(presentingViewController: self)
+            handler.owningController = self
+            downloadHandler = handler
+        }
         session.downloadHandler = handler
     }
 
@@ -252,7 +271,7 @@ public final class HybridWebViewController: UIViewController {
     }
 
     private func render(_ state: HybridWebState) {
-        if session.isPopup {
+        if session.isPopup, managesNavigationItem {
             // A popup shows another site's page: its title, or the host while it has none.
             let pageTitle = state.pageTitle.flatMap { $0.isEmpty ? nil : $0 }
             navigationItem.title = pageTitle ?? state.url?.host

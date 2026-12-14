@@ -126,7 +126,12 @@ private struct HybridWebContainerContent: View {
     }
 
     private var representable: HybridWebControllerRepresentable {
-        HybridWebControllerRepresentable(session: session, prepare: prepare, closeRequestHandler: close)
+        HybridWebControllerRepresentable(
+            session: session,
+            navigationBar: navigationBar,
+            prepare: prepare,
+            closeRequestHandler: close
+        )
     }
 
     private var backButtons: HybridWebContainerBackButtons {

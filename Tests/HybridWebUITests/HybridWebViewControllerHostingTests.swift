@@ -122,6 +122,8 @@ final class HybridWebViewControllerHostingTests: XCTestCase {
         XCTAssertTrue(session.popupPresenter === first)
         XCTAssertTrue(session.webView.isDescendant(of: first.view))
         XCTAssertTrue((session.downloadHandler as? HybridWebFilePreviewDownloadHandler)?.owningController === first)
+        XCTAssertTrue(session.dialogPresenter === first.dialogPresenter)
+        XCTAssertTrue(session.downloadHandler === firstHandler, "the controller reuses its own handler")
     }
 
     func testSwiftUIHostedControllerKeepsHostPresenters() throws {
@@ -130,14 +132,22 @@ final class HybridWebViewControllerHostingTests: XCTestCase {
         let handler = HybridWebFilePreviewDownloadHandler(presentingViewController: nil)
         session.popupPresenter = presenter
         session.downloadHandler = handler
+        var controllers: [HybridWebViewController] = []
         for _ in 0..<2 {
             let controller = HybridWebViewController(session: session)
             controller.isHostedBySwiftUI = true
             controller.closesSessionOnRemoval = false
             appear(controller)
+            controllers.append(controller)
         }
         XCTAssertTrue(session.popupPresenter === presenter)
         XCTAssertTrue(session.downloadHandler === handler)
+
+        // A dialog presenter the host sets after the controllers loaded survives a re-appearance.
+        let dialogPresenter = HybridWebSystemDialogPresenter(presentingViewController: nil)
+        session.dialogPresenter = dialogPresenter
+        appear(controllers[0])
+        XCTAssertTrue(session.dialogPresenter === dialogPresenter)
     }
 
     func testUIKitControllerPresenterBehaviorIsUnchanged() throws {

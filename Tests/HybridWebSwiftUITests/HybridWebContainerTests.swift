@@ -197,6 +197,26 @@ final class HybridWebContainerTests: XCTestCase {
         XCTAssertEqual(requestCount("/page"), 0)
     }
 
+    // MARK: Navigation gestures
+
+    func testAutomaticNavigationBarEnablesInPageSwipeBack() async throws {
+        let session = try makeSession()
+        XCTAssertFalse(session.webView.allowsBackForwardNavigationGestures)
+        let probe = ContainerProbe(session: session)
+        _ = show(ProbeParent(probe: probe))
+        try await waitUntil("the container did not appear") { !probe.preparedControllers.isEmpty }
+        XCTAssertTrue(session.webView.allowsBackForwardNavigationGestures)
+    }
+
+    func testNoNavigationBarLeavesSwipeBackAlone() async throws {
+        let session = try makeSession()
+        let probe = ContainerProbe(session: session)
+        probe.navigationBar = .none
+        _ = show(ProbeParent(probe: probe))
+        try await waitUntil("the container did not appear") { !probe.preparedControllers.isEmpty }
+        XCTAssertFalse(session.webView.allowsBackForwardNavigationGestures)
+    }
+
     // MARK: Appearance
 
     func testColorSchemeFollowsEnvironment() async throws {
@@ -228,6 +248,7 @@ private final class ContainerProbe: ObservableObject {
     @Published var showsSheet = false
     @Published var colorScheme: ColorScheme?
     var handlesCloseRequests = false
+    var navigationBar: HybridWebContainerNavigationBar = .automatic
 
     /// The last `counter` value the parent's body rendered.
     var renderedCounter = -1
@@ -239,7 +260,7 @@ private final class ContainerProbe: ObservableObject {
     }
 
     func container() -> HybridWebContainer {
-        let container = HybridWebContainer(session: session) { [weak self] controller in
+        let container = HybridWebContainer(session: session, navigationBar: navigationBar) { [weak self] controller in
             self?.preparedControllers.append(controller)
         }
         guard handlesCloseRequests else { return container }

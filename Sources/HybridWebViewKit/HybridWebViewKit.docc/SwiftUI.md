@@ -41,8 +41,9 @@ struct HelpScreen: View {
 loads the session the first time it appears while the session is still idle, as in UIKit; call
 `HybridWebSession/load()` yourself to start earlier. Removing the container, or passing it another
 session, leaves the previous session open. Do not call `unloadContent()` on a session that a container
-shows: to free its memory, close the session and create a new one when the page is needed again. Do not show one session in two containers at once: the container that appears last shows the
-page and the other one stays blank. A session that is already closed is shown as it is: the container
+shows: to free its memory, close the session and create a new one when the page is needed again.
+Do not show one session in two containers at once: the container that appears last shows the page and
+the other one stays blank. A session that is already closed is shown as it is: the container
 does not load it and its state stays `closed`.
 
 `prepare` runs once for each controller the container creates, before its view loads. Configure the
@@ -53,7 +54,9 @@ turns both off, because the host owns the session and SwiftUI owns the navigatio
 in `prepare` is overwritten. The container does not load the view before `prepare` returns; set your
 other options first, then call `controller.loadViewIfNeeded()` in `prepare` and assign
 `session.dialogPresenter = presenter` after it. A popup presenter set in `prepare` is kept, because the
-controller only installs itself when `session.popupPresenter` is `nil`.
+controller only installs itself when `session.popupPresenter` is `nil`. The container's appearance
+follows `.environment(\.colorScheme, ...)`; an `overrideUserInterfaceStyle` set in `prepare` is
+overwritten on the next update, so use the environment instead.
 
 ### Keep the session state
 
@@ -82,7 +85,6 @@ struct HelpScreen: View {
         Group {
             if let model {
                 HybridWebContainer(session: model.session)
-                    .navigationTitle(model.state.title ?? "")
             } else {
                 ProgressView()
             }
@@ -99,12 +101,15 @@ to react to them in a view.
 
 ### The navigation bar
 
+`.automatic` needs a navigation container (`NavigationStack` or `NavigationView`) around the container.
+Without one, for example in a `.sheet` that has none, the title and the in-page back button never appear.
+
 With `navigationBar: .automatic` (the default) the container sets the navigation title to the page title
 and manages the back button. While the page has history, the container hides the system back button and
-shows its own, which goes back in the page; the edge swipe-back gesture is disabled then, as in the UIKit
-controller. Without page history the system back button and the swipe work normally. Next to the in-page
-back button the container shows a close button, which closes the container like a close request. It never
-appears without the in-page back button, so a sheet that shows a page without history has no close button:
+shows its own, which goes back in the page; an edge swipe also goes back in the page then, as in the
+UIKit controller. Without page history the system back button and the swipe work normally. Next to the
+in-page back button the container shows a close button, which closes the container like a close request.
+It never appears without the in-page back button, so a sheet that shows a page without history has no close button:
 the user swipes it down, or your view provides its own close control. SwiftUI's `isPresented` cannot tell a
 push from a sheet, so the close button also appears next to the in-page back button in a pushed container
 (observed with a `UIHostingController` pushed by UIKit). Pass `.none` to leave the whole navigation bar to

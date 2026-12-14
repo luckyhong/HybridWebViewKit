@@ -115,7 +115,7 @@ All notable changes to this package are documented here. The project follows
     the page and only takes effect with `HybridWebContainerNavigationBar.automatic`.
   - `HybridWebContainerNavigationBar` (`.automatic`, `.none`) chooses whether the container manages the
     navigation title and the back and close buttons. While the page has history the container hides the
-    system back button and shows its own, and the swipe-back gesture is disabled, as in the UIKit controller.
+    system back button and shows its own, and an edge swipe goes back in the page, as in the UIKit controller.
     A close button appears only together with the in-page back button, in a sheet and also in a pushed
     container, because SwiftUI cannot tell the two apart.
   - `HybridWebSessionObject` (`ObservableObject`) and `HybridWebSessionModel` (Observation, iOS 17 and
