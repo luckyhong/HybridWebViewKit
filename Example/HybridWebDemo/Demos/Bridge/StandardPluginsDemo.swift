@@ -102,7 +102,8 @@ final class DemoCodeScanner: HybridWebCodeScanning {
     weak var presenter: UIViewController?
 
     func scanCode() async throws -> String? {
-        guard let presenter else { return nil }
+        // `nil` means "cancelled": answer that when the prompt cannot be shown, instead of never answering.
+        guard let presenter = DemoChrome.promptPresenter(from: presenter) else { return nil }
         return await withCheckedContinuation { continuation in
             let alert = UIAlertController(
                 title: "Simulated Scanner",

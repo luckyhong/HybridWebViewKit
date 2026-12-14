@@ -51,10 +51,26 @@ enum DemoChrome {
 
     /// Shows a simple alert with an OK button.
     static func showAlert(title: String, message: String?, from presenter: UIViewController?) {
-        guard let presenter else { return }
+        guard let presenter = promptPresenter(from: presenter) else { return }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         presenter.present(alert, animated: true)
+    }
+
+    /// The controller a prompt can be presented from: the top-most controller above `presenter`, or `nil`
+    /// when `presenter` is off screen, a presentation is being dismissed, or an alert is already showing.
+    ///
+    /// `present(_:animated:)` does nothing when the presenter cannot present, so a prompt that waits for
+    /// its answer in a continuation must check first. Otherwise the continuation is never resumed and the
+    /// bridge call, challenge or navigation waiting for it hangs. Answer with the negative or default
+    /// result when this returns `nil`.
+    static func promptPresenter(from presenter: UIViewController?) -> UIViewController? {
+        guard var top = presenter, top.viewIfLoaded?.window != nil, !top.isBeingDismissed else { return nil }
+        while let presented = top.presentedViewController {
+            guard !presented.isBeingDismissed else { return nil }
+            top = presented
+        }
+        return top is UIAlertController ? nil : top
     }
 }
 
@@ -115,7 +131,8 @@ final class DemoConfirmingURLOpener: HybridWebExternalURLOpening {
     }
 
     func open(_ url: URL) async -> Bool {
-        guard let presenter else { return false }
+        // Nothing to ask from (for example, another prompt is showing): do not leave the app.
+        guard let presenter = DemoChrome.promptPresenter(from: presenter) else { return false }
         let confirmed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             let alert = UIAlertController(
                 title: "Open outside the app?",

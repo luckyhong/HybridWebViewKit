@@ -307,7 +307,9 @@ private final class SignInPromptHandler: HybridWebAuthenticationChallengeHandlin
         guard
             [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest].contains(space.authenticationMethod),
             challenge.previousFailureCount < 3,
-            let presenter
+            // With nothing to ask from (for example, a second challenge while the first prompt is showing),
+            // leave the challenge to the next handler or to WebKit's default handling.
+            let presenter = DemoChrome.promptPresenter(from: presenter)
         else { return nil }
         let message = challenge.previousFailureCount > 0
             ? "The user name or password was wrong. Try again."

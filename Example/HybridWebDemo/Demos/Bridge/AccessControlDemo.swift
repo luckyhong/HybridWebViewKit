@@ -92,7 +92,8 @@ final class DemoAccount: HybridWebBridgeAuthorizing {
 
     /// Shows a native sign-in prompt, as an app would show its login screen.
     func signIn() async -> Bool {
-        guard let presenter else { return false }
+        // Another prompt is showing, or the screen is gone: the sign-in fails instead of waiting forever.
+        guard let presenter = DemoChrome.promptPresenter(from: presenter) else { return false }
         let signedIn = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             let alert = UIAlertController(title: "Sign In", message: "Sign in as Ada to read the profile.", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in continuation.resume(returning: false) })
