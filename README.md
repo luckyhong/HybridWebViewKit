@@ -378,8 +378,9 @@ The JavaScript SDK has its own [README](JavaScript/README.md).
 browser mode, a self-sizing local document and a SwiftUI container; typed bridge calls and events, the
 standard and device plugins, access rules and limits; navigation policies, popup windows, external sign-in,
 HTTP authentication and public key pinning; downloads, cookie sync and loading errors; and the event stream.
-Every demo runs offline from bundled pages or a small HTTP server inside the app. The project also has unit
-tests for the demo's custom plugin and a browser preview of its bridge page.
+Every demo works offline from bundled pages or a small HTTP server inside the app; a few optional steps use
+the internet. The project also has unit tests for the demo's custom plugin and a browser preview of its
+bridge page.
 
 ```bash
 open Example/HybridWebDemo.xcodeproj

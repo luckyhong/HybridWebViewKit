@@ -3,11 +3,11 @@
 A UIKit app with an interactive demo for every feature of HybridWebViewKit. It depends on the package
 through a local path (`..`), so it always builds against the sources in this repository.
 
-Every demo runs offline. Pages are bundled with the app and served from a virtual host, or from a small
+Every demo works offline. Pages are bundled with the app and served from a virtual host, or from a small
 HTTP server that the app starts on `127.0.0.1` when a demo needs real HTTP (status codes, headers,
-cookies, downloads, authentication). Only the optional live check in *Public Key Pinning*, the system
-sign-in sheet in *External Sign-In* and the external links in *Browser Mode* and *Local Document* use the
-internet.
+cookies, downloads, authentication). A few optional steps use the internet: the live check in *Public Key
+Pinning*, the *Your Own Server* section of *HTTP Authentication*, the system sign-in sheet in *External
+Sign-In*, and the external links in *Browser Mode* and *Local Document*.
 
 ## Run
 
