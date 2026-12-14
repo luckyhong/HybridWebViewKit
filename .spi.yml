@@ -2,4 +2,4 @@ version: 1
 builder:
   configs:
     - platform: ios
-      documentation_targets: [HybridWebViewKit, HybridWebCapabilities, HybridWebDeviceCapabilities]
+      documentation_targets: [HybridWebViewKit, HybridWebCapabilities, HybridWebDeviceCapabilities, HybridWebSwiftUI]

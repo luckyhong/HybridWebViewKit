@@ -12,6 +12,8 @@ let package = Package(
         .library(name: "HybridWebCapabilities", targets: ["HybridWebCapabilities"]),
         // Plugins that require camera / photo library / location usage descriptions. Opt-in.
         .library(name: "HybridWebDeviceCapabilities", targets: ["HybridWebDeviceCapabilities"]),
+        // SwiftUI container around the UIKit web view controller. Opt-in.
+        .library(name: "HybridWebSwiftUI", targets: ["HybridWebSwiftUI"]),
     ],
     targets: [
         .target(name: "HybridWebCore"),
@@ -33,6 +35,7 @@ let package = Package(
             name: "HybridWebDeviceCapabilities",
             dependencies: ["HybridWebCore", "HybridWebRuntime", "HybridWebCapabilities"]
         ),
+        .target(name: "HybridWebSwiftUI", dependencies: ["HybridWebCore", "HybridWebRuntime", "HybridWebUI"]),
         .target(
             name: "HybridWebTestSupport",
             dependencies: ["HybridWebCore", "HybridWebRuntime"],
@@ -46,6 +49,7 @@ let package = Package(
         ),
         .testTarget(name: "HybridWebRuntimeTests", dependencies: ["HybridWebRuntime", "HybridWebTestSupport"]),
         .testTarget(name: "HybridWebUITests", dependencies: ["HybridWebUI", "HybridWebTestSupport"]),
+        .testTarget(name: "HybridWebSwiftUITests", dependencies: ["HybridWebSwiftUI", "HybridWebTestSupport"]),
         .testTarget(
             name: "HybridWebCapabilitiesTests",
             dependencies: ["HybridWebCapabilities", "HybridWebDeviceCapabilities", "HybridWebTestSupport"]
