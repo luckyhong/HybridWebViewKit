@@ -90,7 +90,8 @@ All notable changes to this package are documented here. The project follows
 - Source-breaking for exhaustive `switch` statements: new cases `HybridWebEvent.publicKeyPinMismatch(host:reason:)`,
   `HybridWebEvent.cookieSyncRejected(name:domain:)`, `HybridWebConfigurationError.invalidPublicKeyPin(_:)`,
   `.publicKeyPinsRequireIsolatedDataStore` and `.conflictingPublicKeyPins`, `HybridWebNewWindowBehavior.popup`
-  and `HybridWebEvent.popup(_:)` (`HybridWebPopupEvent`).
+  `HybridWebEvent.popup(_:)` (`HybridWebPopupEvent`) and
+  `HybridWebEvent.externalAuthentication(_:)` (`HybridWebExternalAuthenticationEvent`).
 
 ### Fixed
 - A download without `Content-Length` that grew past `HybridWebDownloadPolicy.maxBytes` while still

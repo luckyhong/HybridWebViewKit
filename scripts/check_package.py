@@ -34,6 +34,7 @@ ALLOWED_IMPORTS = {
     "Foundation", "UIKit", "WebKit", "Combine", "Network", "Photos", "PhotosUI", "AVFoundation",
     "CoreLocation", "QuickLook", "UniformTypeIdentifiers", "SafariServices", "os", "Dispatch", "ImageIO",
     "CoreGraphics", "QuartzCore", "PackageDescription", "CryptoKit", "Security",
+    "AuthenticationServices",
 }
 TEST_ONLY_IMPORTS = {"XCTest"}
 CORE_FORBIDDEN_IMPORTS = {"UIKit", "WebKit", "Combine"}

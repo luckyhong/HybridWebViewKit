@@ -1,0 +1,89 @@
+import Foundation
+import HybridWebCore
+
+/// Why a ``HybridWebExternalAuthenticationRule`` could not be created.
+public enum HybridWebExternalAuthenticationError: Error, Equatable {
+    /// An `.https` callback needs iOS 17.4 or later.
+    case httpsCallbackUnavailable
+    /// A custom-scheme callback needs a non-empty scheme.
+    case emptyCallbackScheme
+}
+
+/// Describes an identity provider whose sign-in page is handed to the system's authentication session
+/// (`ASWebAuthenticationSession`) instead of being loaded in the web view.
+public struct HybridWebExternalAuthenticationRule: Sendable {
+    /// How the system session recognizes the end of the sign-in.
+    public enum Callback: Sendable, Equatable {
+        /// The identity provider redirects to a URL with this custom scheme.
+        case customScheme(String)
+        /// The identity provider redirects to this universal link. Needs iOS 17.4 or later.
+        case https(host: String, path: String)
+    }
+
+    /// Whether a navigation to the URL should be handed to the system session.
+    public let matches: @Sendable (URL) -> Bool
+    /// The redirect that ends the sign-in.
+    public let callback: Callback
+    /// Whether the system session shares no cookies or website data with the browser.
+    public let prefersEphemeralSession: Bool
+
+    /// Creates a rule.
+    ///
+    /// - Throws: ``HybridWebExternalAuthenticationError/emptyCallbackScheme`` for an empty custom scheme and
+    ///   ``HybridWebExternalAuthenticationError/httpsCallbackUnavailable`` for an `.https` callback below iOS 17.4.
+    public init(
+        callback: Callback,
+        prefersEphemeralSession: Bool = false,
+        matches: @escaping @Sendable (URL) -> Bool
+    ) throws(HybridWebExternalAuthenticationError) {
+        switch callback {
+        case .customScheme(let scheme):
+            if scheme.isEmpty { throw .emptyCallbackScheme }
+        case .https:
+            guard #available(iOS 17.4, *) else { throw .httpsCallbackUnavailable }
+        }
+        self.matches = matches
+        self.callback = callback
+        self.prefersEphemeralSession = prefersEphemeralSession
+    }
+
+    /// A rule that matches `https` URLs on exactly the given hosts (case-insensitive, no subdomains) whose
+    /// path equals `pathPrefix` or continues below it on a segment boundary (`/oauth` matches `/oauth` and
+    /// `/oauth/authorize`, not `/oauthx`). The default prefix `/` matches every path.
+    public static func hosts(
+        _ hosts: [String],
+        pathPrefix: String = "/",
+        callback: Callback,
+        prefersEphemeralSession: Bool = false
+    ) throws(HybridWebExternalAuthenticationError) -> Self {
+        let allowedHosts = Set(hosts.map { $0.lowercased() })
+        var prefix = pathPrefix
+        while prefix.count > 1, prefix.hasSuffix("/") { prefix.removeLast() }
+        if !prefix.hasPrefix("/") { prefix = "/" + prefix }
+        let normalizedPrefix = prefix
+        return try Self(callback: callback, prefersEphemeralSession: prefersEphemeralSession) { url in
+            guard url.scheme?.lowercased() == "https",
+                  let host = url.host?.lowercased(),
+                  allowedHosts.contains(host)
+            else { return false }
+            if normalizedPrefix == "/" { return true }
+            let path = url.path
+            return path == normalizedPrefix || path.hasPrefix(normalizedPrefix + "/")
+        }
+    }
+}
+
+/// Routes top-level navigations that match an external authentication rule to the host's router.
+package struct HybridWebExternalAuthenticationPolicy: HybridWebNavigationPolicy {
+    package let rules: [HybridWebExternalAuthenticationRule]
+
+    package init(rules: [HybridWebExternalAuthenticationRule]) {
+        self.rules = rules
+    }
+
+    @MainActor
+    package func decision(for request: HybridWebNavigationRequest) -> HybridWebNavigationDecision? {
+        guard request.isMainFrame || request.targetsNewWindow, let url = request.url else { return nil }
+        return rules.contains { $0.matches(url) } ? .route(url) : nil
+    }
+}

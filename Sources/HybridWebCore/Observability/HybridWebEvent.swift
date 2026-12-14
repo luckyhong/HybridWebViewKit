@@ -33,6 +33,8 @@ public enum HybridWebEvent: Sendable, Equatable {
     case cookieSyncRejected(name: String, domain: String)
     /// A popup requested by the page changed state.
     case popup(HybridWebPopupEvent)
+    /// A sign-in handed to the system's authentication session changed state.
+    case externalAuthentication(HybridWebExternalAuthenticationEvent)
     /// The session released its web view.
     case sessionClosed
 }
@@ -45,6 +47,20 @@ public enum HybridWebPopupEvent: Sendable, Equatable {
     case fellBackToCurrentView
     /// The popup closed before it finished its first navigation.
     case closedBeforeFirstNavigation
+}
+
+/// What happened to a sign-in handed to the system's authentication session, for diagnostics.
+public enum HybridWebExternalAuthenticationEvent: Sendable, Equatable {
+    /// The system authentication session started.
+    case started
+    /// Another sign-in was already running, so this one was not started.
+    case busy
+    /// The callback URL arrived but could not be delivered to the web view.
+    case callbackDropped
+    /// The person dismissed the system authentication session.
+    case cancelled
+    /// The system authentication session failed.
+    case failed
 }
 
 /// Stages of a download, for diagnostics.
