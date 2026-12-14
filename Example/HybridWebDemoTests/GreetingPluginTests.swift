@@ -83,13 +83,34 @@ final class GreetingPluginTests: XCTestCase {
         let reply = await pending.response
         XCTAssertEqual(reply.errorCode, .cancelled)
         XCTAssertEqual(harness.pendingRequestCount, 0)
+
+        // The plugin's task was cancelled too: no tick follows, although the countdown had 9 seconds left.
+        let ticksAtCancellation = harness.emittedEvents.count
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        XCTAssertEqual(harness.emittedEvents.count, ticksAtCancellation)
     }
 
     // MARK: - wait and fail
 
-    func testWaitAnswersWithTheDelay() async {
-        let reply = await harness.call("greeting.wait", params: ["seconds": 0], from: .main(app))
-        XCTAssertEqual(reply.result, ["waited": 0])
+    func testWaitClampsANegativeDelayAndAnswersAtOnce() async {
+        let started = Date()
+        let reply = await harness.call("greeting.wait", params: ["seconds": -5], from: .main(app))
+        XCTAssertEqual(reply.result, ["waited": -5])
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1)
+    }
+
+    func testAWaitLongerThanTheRequestTimeoutFailsWithTimeout() async throws {
+        // The page sets its own timeout per call; the app's bridge also ends every request after
+        // `limits.requestTimeout`, whatever the plugin does.
+        let short = try HybridWebBridgeTestHarness(
+            accessRules: [HybridWebBridgeAccessRule(origin: .exact(app), methods: .namespaces(["greeting"]))],
+            limits: HybridWebBridgeLimits(requestTimeout: 0.3),
+            plugins: [GreetingPlugin()]
+        )
+        defer { short.close() }
+        let reply = await short.call("greeting.wait", params: ["seconds": 3], from: .main(app))
+        XCTAssertEqual(reply.errorCode, .timeout)
+        XCTAssertEqual(short.pendingRequestCount, 0)
     }
 
     func testASwiftErrorReachesThePageAsInternalErrorWithoutDetails() async {
