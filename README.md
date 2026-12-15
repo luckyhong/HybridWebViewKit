@@ -1,8 +1,8 @@
 # HybridWebViewKit
 
 [![CI](https://github.com/luckyhong/HybridWebViewKit/actions/workflows/ci.yml/badge.svg)](https://github.com/luckyhong/HybridWebViewKit/actions/workflows/ci.yml)
-[![Swift 6](https://img.shields.io/badge/Swift-6.0%2B-F05138.svg?logo=swift&logoColor=white)](https://swift.org)
-[![Platform](https://img.shields.io/badge/platform-iOS%2015%2B-lightgrey.svg)](https://developer.apple.com/ios/)
+[![Swift versions](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fluckyhong%2FHybridWebViewKit%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/luckyhong/HybridWebViewKit)
+[![Platforms](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fluckyhong%2FHybridWebViewKit%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/luckyhong/HybridWebViewKit)
 [![SwiftPM](https://img.shields.io/badge/SwiftPM-compatible-brightgreen.svg)](https://swift.org/package-manager/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/luckyhong/HybridWebViewKit)](https://github.com/luckyhong/HybridWebViewKit/releases)
