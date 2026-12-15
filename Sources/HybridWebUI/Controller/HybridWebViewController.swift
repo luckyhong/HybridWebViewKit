@@ -260,7 +260,8 @@ public final class HybridWebViewController: UIViewController {
         let stack = navigationController?.viewControllers ?? []
         let canPop = stack.count > 1 && stack.first !== self
         let container: UIViewController = navigationController ?? self
-        switch HybridWebBackAction.resolveClose(canPop: canPop, isPresented: container.presentingViewController != nil) {
+        let isPresented = container.presentingViewController != nil
+        switch HybridWebBackAction.resolveClose(canPop: canPop, isPresented: isPresented) {
         case .popViewController:
             navigationController?.popViewController(animated: true)
         case .dismiss:

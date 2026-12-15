@@ -1,0 +1,6 @@
+# Tests and the example app keep the wider limit: long assertions and string literals read
+# better on one line. Library sources under Sources/ use the root limit of 120 columns.
+line_length:
+  warning: 160
+  ignores_comments: true
+  ignores_urls: true

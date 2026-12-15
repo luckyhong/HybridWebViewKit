@@ -221,7 +221,12 @@ final class HybridWebDownloadCoordinator: NSObject, WKDownloadDelegate {
         let url = download.originalRequest?.url
         let error = tooLarge
             ? HybridWebError.downloadTooLarge(url: url)
-            : HybridWebError(category: .cancelled, domain: NSURLErrorDomain, code: NSURLErrorCancelled, failingURL: HybridWebRedactedURL(url))
+            : HybridWebError(
+                category: .cancelled,
+                domain: NSURLErrorDomain,
+                code: NSURLErrorCancelled,
+                failingURL: HybridWebRedactedURL(url)
+            )
         session.record(.download(url: HybridWebRedactedURL(url), phase: tooLarge ? .failed : .cancelled))
         session.downloadHandler?.downloadDidFail(error, session: session)
     }

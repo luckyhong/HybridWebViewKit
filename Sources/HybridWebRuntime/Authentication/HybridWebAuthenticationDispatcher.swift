@@ -129,7 +129,10 @@ extension HybridWebAuthenticationDispatcher {
         }
     }
 
-    nonisolated private static func matchChain(of trust: SecTrust, against pinnedHashes: Set<Data>) -> HybridWebPinEvaluation {
+    nonisolated private static func matchChain(
+        of trust: SecTrust,
+        against pinnedHashes: Set<Data>
+    ) -> HybridWebPinEvaluation {
         let chain = (SecTrustCopyCertificateChain(trust) as? [SecCertificate]) ?? []
         return match(certificateHashes: chain.map(HybridWebPublicKeyHasher.spkiSHA256(of:)), against: pinnedHashes)
     }
@@ -139,7 +142,10 @@ extension HybridWebAuthenticationDispatcher {
     /// Unreadable certificates are skipped: the chain passes when any other certificate matches. Without
     /// a match, the failure is ``HybridWebPinFailureReason/unreadableCertificate`` when a certificate was
     /// unreadable or the chain is empty, and ``HybridWebPinFailureReason/noMatchingKey`` otherwise.
-    nonisolated static func match(certificateHashes: [Data?], against pinnedHashes: Set<Data>) -> HybridWebPinEvaluation {
+    nonisolated static func match(
+        certificateHashes: [Data?],
+        against pinnedHashes: Set<Data>
+    ) -> HybridWebPinEvaluation {
         var sawUnreadable = certificateHashes.isEmpty
         for hash in certificateHashes {
             guard let hash else {

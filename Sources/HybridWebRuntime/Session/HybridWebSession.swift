@@ -237,7 +237,9 @@ public final class HybridWebSession {
     }
 
     /// Checks this session's pins against the ones its identified data store was first used with.
-    private static func registerPins(of configuration: HybridWebSessionConfiguration) throws(HybridWebConfigurationError) {
+    private static func registerPins(
+        of configuration: HybridWebSessionConfiguration
+    ) throws(HybridWebConfigurationError) {
         if case .identified(let store) = configuration.dataStore {
             try HybridWebPinRegistry.register(store: store, pins: Set(configuration.navigation.publicKeyPins))
         }

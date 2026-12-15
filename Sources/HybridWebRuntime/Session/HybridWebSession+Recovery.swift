@@ -35,7 +35,8 @@ extension HybridWebSession {
     package static func probeIndicatesTermination(_ error: (any Error)?) -> Bool {
         guard let error else { return false }
         let nsError = error as NSError
-        return nsError.domain == WKError.errorDomain && nsError.code == WKError.Code.webContentProcessTerminated.rawValue
+        return nsError.domain == WKError.errorDomain
+            && nsError.code == WKError.Code.webContentProcessTerminated.rawValue
     }
 
     /// Looks for a page that died while the app was in the background, and recovers it.
