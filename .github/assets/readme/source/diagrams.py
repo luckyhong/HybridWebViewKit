@@ -225,6 +225,84 @@ MODULES_DESC = ("Dependency graph of the HybridWebViewKit package: HybridWebCore
                 "test targets only, depends on the runtime.")
 
 
+# --- One bridge call ------------------------------------------------------------------------------
+
+BRIDGE_W, BRIDGE_H = 720, 628
+
+# The kernel's checks in the order HybridWebBridgeKernel runs them, with the code a refused call gets.
+BRIDGE_CHECKS = [
+    ("Size and nesting depth", "payload_too_large", False),
+    ("Origin, frame, method", "not_authorized", True),
+    ("Handshake completed", "handshake_required", False),
+    ("Rate and pending limits", "rate_limited", False),
+    ("Method registered", "method_not_found", False),
+    ("Host authorizer, if any", "rejected_by_host", False),
+]
+
+
+def bridge(t) -> list[str]:
+    c = Canvas(t)
+    page_x, webkit_x, kernel_x, plugin_x = 96, 264, 432, 600
+    top, bottom = 88, 540
+
+    # Trust boundary around the page.
+    c.add(f'<rect x="16" y="16" width="160" height="{bottom - 16 + 8}" rx="8" fill="{t["accent_wash"]}" '
+          f'stroke="{t["accent_line"]}" stroke-width="1" stroke-dasharray="4,4"/>')
+    c.text(page_x, bottom - 4, "UNTRUSTED CONTENT", size=8, fill=t["accent"], family=MONO, spacing="0.12em")
+
+    for x in (page_x, webkit_x, kernel_x, plugin_x):
+        c.add(f'<line x1="{x}" y1="{top}" x2="{x}" y2="{bottom - 20}" stroke="{c.a(0.20)}" stroke-width="1" '
+              f'stroke-dasharray="3,3"/>')
+
+    def bar(x, y1, y2):
+        c.add(f'<rect x="{x - 4}" y="{y1}" width="8" height="{y2 - y1}" fill="{c.a(0.06)}" '
+              f'stroke="{t["muted"]}" stroke-width="0.8"/>')
+
+    bar(page_x, 120, 508)
+    bar(kernel_x, 160, 508)
+    bar(plugin_x, 432, 468)
+
+    # Messages, top to bottom. Labels sit 7px above their line.
+    def message(x1, x2, y, text, *, reply=False):
+        c.arrow(f"M {x1},{y} H {x2}", dashed=reply)
+        c.label((x1 + x2) // 2, y - 10, text)
+
+    message(page_x + 4, webkit_x, 128, "POSTMESSAGE")
+    message(webkit_x, kernel_x - 4, 168, "FRAME + ORIGIN")
+    message(kernel_x + 4, plugin_x - 4, 440, "TYPED CALL")
+    message(plugin_x - 4, kernel_x + 4, 464, "RESULT / THROW", reply=True)
+    message(kernel_x - 4, page_x + 4, 500, "ANSWER, ONCE", reply=True)
+
+    # The kernel's checks, in order, beside its activation bar.
+    px, py, pw = 280, 188, 140
+    c.text(px, py, "CHECKED IN ORDER", size=8, fill=t["muted"], family=MONO, anchor="start", spacing="0.12em")
+    y = py + 12
+    for name, code, focal in BRIDGE_CHECKS:
+        fill, stroke = (t["accent_tint"], t["accent"]) if focal else (t["node"], c.a(0.30))
+        c.add(f'<rect x="{px}" y="{y}" width="{pw}" height="32" rx="4" fill="{t["paper"]}"/>')
+        c.add(f'<rect x="{px}" y="{y}" width="{pw}" height="32" rx="4" fill="{fill}" stroke="{stroke}" '
+              f'stroke-width="{1.2 if focal else 0.8}"/>')
+        c.text(px + 8, y + 14, name, size=9, fill=t["ink"], weight="600", anchor="start")
+        c.text(px + 8, y + 26, code, size=8, fill=t["accent"] if focal else t["soft"], family=MONO, anchor="start")
+        y += 36
+
+    c.node(24, 32, 144, 56, "Web page", "HybridWeb.call()", tag="JS")
+    c.node(192, 32, 144, 56, "WebKit", "message handler", tag="OS")
+    c.node(360, 32, 144, 56, "Bridge kernel", "HybridWebRuntime", tag="LIB")
+    c.node(528, 32, 144, 56, "Your plugin", "HybridWebBridgePlugin", tag="APP")
+
+    c.legend(564, [("arrow", "Call"), ("return", "Reply"), ("boundary", "Untrusted"), ("focal", "Origin check")],
+             "Refused calls get the code shown; slow plugins get timeout; other Swift errors become internal_error.", BRIDGE_W)
+    return c.lines
+
+
+BRIDGE_TITLE = "One bridge call"
+BRIDGE_DESC = ("Sequence of one bridge call: the page posts a message, WebKit adds the calling frame and its origin, "
+               "the bridge kernel checks size, access rules for that origin, frame and method, the handshake, rate "
+               "limits, that the method exists and the host authorizer, then calls the plugin and answers the page "
+               "exactly once.")
+
+
 def main() -> int:
     out = Path(__file__).resolve().parent
     for variant, theme in THEMES.items():
@@ -232,6 +310,8 @@ def main() -> int:
         (out / f"architecture-modules{suffix}.html").write_text(
             page("architecture-modules", variant, MODULES_TITLE, MODULES_DESC, MODULES_W, MODULES_H,
                  modules(theme), theme))
+        (out / f"bridge-call{suffix}.html").write_text(
+            page("bridge-call", variant, BRIDGE_TITLE, BRIDGE_DESC, BRIDGE_W, BRIDGE_H, bridge(theme), theme))
     return 0
 
 
