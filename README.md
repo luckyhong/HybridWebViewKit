@@ -151,7 +151,7 @@ Or add it to `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/luckyhong/HybridWebViewKit.git", from: "0.3.2"),
+    .package(url: "https://github.com/luckyhong/HybridWebViewKit.git", from: "0.3.3"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [

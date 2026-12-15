@@ -5,12 +5,22 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-15
+
 ### Fixed
 - An opaque `HybridWebView` painted the area behind a page shorter than the view with the system background
   instead of the page's own background, which showed as a strip of a different color, for example over the
   home indicator in a popup's sheet. The view no longer sets the color of the web view's scroll view, so
   WebKit derives it from the `<html>` and `<body>` backgrounds; transparent views still clear it.
   Affected every release since 0.1.0.
+
+### Changed
+- The documentation builds without warnings. On the landing page, the "Authentication" topic group is now
+  called "Authentication and key pinning", so links to the Authentication Challenges article are no longer
+  ambiguous, and the `managesNavigationItem` reference to `HybridWebNavigationBarHosting`, which lives in
+  another module, is no longer a broken link.
+- The README shows the platform and Swift version badges of the Swift Package Index, which now lists the
+  package.
 
 ## [0.3.2] - 2026-12-15
 
@@ -362,7 +372,8 @@ First public release.
 - Published as a standalone open-source repository under the MIT License, with GitHub Actions CI,
   contribution guidelines and `scripts/` for tests and package checks.
 
-[Unreleased]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.2.0...v0.3.0
