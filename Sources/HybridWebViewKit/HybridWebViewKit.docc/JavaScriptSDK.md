@@ -9,8 +9,8 @@ origins before any page script runs, so pages use `window.HybridWeb` without loa
 app `HybridWeb` may be missing (the SDK is not on the page) or report `isAvailable === false` (you bundle
 the SDK yourself). Either way, the same page works in an ordinary browser.
 
-The SDK is also published on npm as `hybridweb-bridge`, with TypeScript declarations for every built-in
-method and the browser mock (see "Install from npm" and "Types" below).
+The SDK is also packaged for npm as `hybridweb-bridge`, with TypeScript declarations for every built-in
+method and the browser mock (see "Install the package" and "Types" below).
 
 ### Handshake
 
@@ -53,10 +53,14 @@ const unsubscribe = HybridWeb.on('app.visibility', ({ visible }) => {
 unsubscribe();
 ```
 
-### Install from npm
+### Install the package
+
+The package will be published to npm as `hybridweb-bridge`. Until it is, install it from a clone of the
+repository; npm links the folder into `node_modules`, so imports work as they will from npm:
 
 ```bash
-npm install hybridweb-bridge
+git clone https://github.com/luckyhong/HybridWebViewKit.git
+npm install ./HybridWebViewKit/JavaScript
 ```
 
 ```js

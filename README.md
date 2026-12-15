@@ -5,11 +5,17 @@
 [![Platform](https://img.shields.io/badge/platform-iOS%2015%2B-lightgrey.svg)](https://developer.apple.com/ios/)
 [![SwiftPM](https://img.shields.io/badge/SwiftPM-compatible-brightgreen.svg)](https://swift.org/package-manager/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/luckyhong/HybridWebViewKit)](https://github.com/luckyhong/HybridWebViewKit/releases)
 
 **English** | [简体中文](README.zh-CN.md)
 
 A secure, composable `WKWebView` container for iOS: plain browsing, local documents and trusted hybrid
 pages that talk to native code through a typed, permission-checked JavaScript bridge.
+
+<p align="center">
+  <img src=".github/assets/readme/hero-bridge.gif" width="300" alt="A hybrid page in the example app calls ui.alert. The app shows a native alert, the answer returns to the page console, and the page then sets the native title and adds two bar buttons.">
+</p>
+<p align="center"><sub>A hybrid page asks the app for a native alert, gets the answer back, then sets the title and bar buttons.</sub></p>
 
 > **Status: 0.x.** The package runs in a production app, but the public API may still change before 1.0.
 > Breaking changes are listed in the [changelog](CHANGELOG.md).
@@ -17,6 +23,7 @@ pages that talk to native code through a typed, permission-checked JavaScript br
 ## Contents
 
 - [Why HybridWebViewKit](#why-hybridwebviewkit)
+- [See it in action](#see-it-in-action)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -37,13 +44,32 @@ pages that talk to native code through a typed, permission-checked JavaScript br
 
 Most apps grow a `BaseWebViewController` that mixes navigation rules, login cookies, a JavaScript
 bridge and UI chrome in one class, and every page gets the same broad bridge access. HybridWebViewKit
-splits those concerns and makes trust explicit:
+splits those concerns and makes trust explicit.
+
+### Security model
+
+What a page may do is configured, never assumed.
 
 - **Three explicit modes.** `browser` (no bridge), `localDocument` (HTML the app owns, scripts off by
   default) and `hybrid` (bridge for trusted origins only). A session never upgrades its mode.
 - **Secure by default.** HTTPS only unless you opt in, custom schemes are allow-listed, dangerous URLs
   (`javascript:`, top-level `data:`, stray `file:`) are always blocked, and bridge calls are authorized
   per **origin, frame and method**. The origin comes from WebKit, never from the message payload.
+
+### Bridge design
+
+Native code is reachable only through typed plugins, and only from the pages you allow.
+
+- **A robust bridge.** Versioned wire protocol, handshake, size and depth limits, rate limiting,
+  timeouts, and cancellation of every pending call when the page changes. Every call is answered
+  exactly once; internal errors never leak details to the page.
+- **Built for the web side too.** TypeScript declarations type every built-in method and event, and a
+  browser mock answers calls outside the app, so pages can be developed and tested in a desktop browser.
+
+### Sign-in and sessions
+
+The pieces a login flow needs, without giving up the security model.
+
 - **Authentication and pinning.** Answer HTTP authentication and client certificate challenges with
   your own handler, and pin servers' public keys; a failed pin check cannot be overruled.
 - **Cookies.** Read, write and delete the cookies of a session's data store, and keep chosen domains
@@ -52,21 +78,53 @@ splits those concerns and makes trust explicit:
   sign-in windows that report back to their opener; popups never get a bridge and follow the opener's rules.
 - **External sign-in.** Hand identity-provider pages that refuse embedded web views, such as Google's,
   to the system's `ASWebAuthenticationSession` with `HybridWebExternalAuthenticator` (`HybridWebCapabilities`).
-- **A robust bridge.** Versioned wire protocol, handshake, size and depth limits, rate limiting,
-  timeouts, and cancellation of every pending call when the page changes. Every call is answered
-  exactly once; internal errors never leak details to the page.
-- **Mechanisms, not business logic.** A navigation policy chain, header and cookie providers, dialog,
-  download and routing hooks. Your app plugs in its own login, routing and payment rules.
+
+### Interface
+
+Use the ready-made screen, or take it apart.
+
 - **Composable UI.** An embeddable `HybridWebView` (fill or self-sizing), a ready-made
   `HybridWebViewController`, and reusable parts: progress bar, toolbar, navigation item coordinator
   and page state view.
 - **SwiftUI container.** `HybridWebContainer` shows a host-owned session in SwiftUI with title, back and
   close buttons; `HybridWebSessionObject` and `HybridWebSessionModel` (iOS 17) publish its state.
+
+### Engineering
+
+Small, strict and tested, so it can sit inside your app for years.
+
+- **Mechanisms, not business logic.** A navigation policy chain, header and cookie providers, dialog,
+  download and routing hooks. Your app plugs in its own login, routing and payment rules.
 - **Modern Swift.** Swift 6 language mode with complete concurrency checking, no `@unchecked Sendable`,
   no singletons, and **zero third-party dependencies** (Apple system frameworks only).
-- **Well tested.** 220+ XCTest cases run on the iOS Simulator without an app host, including real
-  `WKWebView` loads against a local HTTP server; the JavaScript SDK shares protocol fixtures with the
-  Swift tests.
+- **Well tested.** 450+ XCTest cases run on the iOS Simulator without an app host, including real
+  `WKWebView` loads against a local HTTP server. The JavaScript SDK has its own tests and shares protocol
+  fixtures with the Swift tests, and plugins can be unit-tested without a web view through
+  `HybridWebBridgeTesting`, as the example app does for its own plugin.
+
+## See it in action
+
+Screens from the [example app](#example-app), which has a demo for every feature:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/screen-catalog-dark.png">
+    <img src=".github/assets/readme/screen-catalog-light.png" width="190" alt="The example app's home screen lists the demos by topic: Basics, Bridge and Plugins, and more.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/screen-bridge-dark.png">
+    <img src=".github/assets/readme/screen-bridge-light.png" width="190" alt="The JavaScript Bridge demo: the page console shows a successful greeting.hello call and an invalid_params error.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/screen-access-dark.png">
+    <img src=".github/assets/readme/screen-access-light.png" width="190" alt="The Access Control demo: a granted call succeeds and a call that no access rule grants fails with not_authorized.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/screen-swiftui-dark.png">
+    <img src=".github/assets/readme/screen-swiftui-light.png" width="190" alt="The SwiftUI Container demo: HybridWebContainer shows the page title and two bar buttons that the page defined.">
+  </picture>
+</p>
+<p align="center"><sub>Demo catalog · Typed calls and stable error codes · Access rules · SwiftUI container</sub></p>
 
 ## Requirements
 
@@ -222,15 +280,21 @@ const off = HybridWeb.on('greeting.changed', (data) => console.log(data));
 
 Failed calls reject with a `HybridWebError` whose `code` is stable (`not_authorized`, `invalid_params`,
 `timeout`, …). Outside the app `HybridWeb.isAvailable` is `false` and every call rejects with
-`unsupported`, so the same page also works in a normal browser. Install the SDK, its browser mock and the
-TypeScript declarations (typed parameters and results for every built-in method) from npm:
+`unsupported`, so the same page also works in a normal browser.
+
+Pages do not need to install anything: the app injects the SDK. For development, [`JavaScript/`](JavaScript) has
+TypeScript declarations with typed parameters and results for every built-in method
+([`types/hybridweb.d.ts`](JavaScript/types/hybridweb.d.ts)) and a browser mock that answers calls without the app
+([`mock/hybridweb-mock.js`](JavaScript/mock/hybridweb-mock.js)); try the mock with
+[`Example/BrowserPreview`](Example/BrowserPreview). They will be published to npm as `hybridweb-bridge`; until then,
+install the package from a clone of this repository:
 
 ```bash
-npm install hybridweb-bridge
+git clone https://github.com/luckyhong/HybridWebViewKit.git
+npm install ./HybridWebViewKit/JavaScript
 ```
 
-Try the mock with [`Example/BrowserPreview`](Example/BrowserPreview); the package is described in the
-[JavaScript README](JavaScript/README.md).
+The [JavaScript README](JavaScript/README.md) describes the package.
 
 Access rules decide *which pages* may call *which methods*. For business rules such as "signed-in users
 only", add a `HybridWebBridgeAuthorizing` object.
@@ -331,20 +395,12 @@ SwiftUI article of the documentation.
 
 ## Architecture
 
-```mermaid
-graph TD
-    Kit[HybridWebViewKit<br/>umbrella] --> UI[HybridWebUI]
-    Kit --> Runtime[HybridWebRuntime]
-    Kit --> Core[HybridWebCore]
-    UI --> Runtime
-    UI --> Core
-    Runtime --> Core
-    Cap[HybridWebCapabilities] --> UI
-    Cap --> Runtime
-    Dev[HybridWebDeviceCapabilities] --> Cap
-    SUI[HybridWebSwiftUI] --> UI
-    SUI --> Runtime
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/architecture-modules-dark.svg">
+    <img src=".github/assets/readme/architecture-modules-light.svg" width="830" alt="Module dependency graph: HybridWebCore at the base, HybridWebRuntime on it, HybridWebUI above that, and the umbrella HybridWebViewKit and the optional HybridWebSwiftUI, HybridWebCapabilities and HybridWebDeviceCapabilities products on top. HybridWebBridgeTesting, for test targets only, depends on the runtime.">
+  </picture>
+</p>
 
 | Module | Responsibility |
 |---|---|
@@ -358,6 +414,20 @@ graph TD
 
 Layering is enforced by the compiler through target dependencies, and by
 [`scripts/check_package.py`](scripts/check_package.py) for what the compiler cannot check.
+
+Every call from a page passes the same checks, in this order, before your plugin runs:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/bridge-call-dark.svg">
+    <img src=".github/assets/readme/bridge-call-light.svg" width="830" alt="Sequence of one bridge call: the page posts a message, WebKit adds the calling frame and its origin, and the bridge kernel checks size and depth, the access rule for that origin, frame and method, the handshake, rate limits, that the method is registered and the host authorizer, then calls the plugin and answers the page once.">
+  </picture>
+</p>
+
+A refused call fails with the code shown next to its check (`payload_too_large`, `not_authorized`,
+`handshake_required`, `rate_limited`, `method_not_found`, `rejected_by_host`). Access rules run before the method
+lookup, so a page that may not call a method cannot learn whether it exists. Every call is answered exactly once:
+with the plugin's result, the plugin's error, `timeout`, or `cancelled` when the page changes.
 
 ## Documentation
 
@@ -386,7 +456,9 @@ bridge page.
 open Example/HybridWebDemo.xcodeproj
 ```
 
-[`Example/README.md`](Example/README.md) lists what each demo shows and how to add a new one.
+To open a demo directly, pass its ID as a launch argument, for example
+`xcrun simctl launch booted com.example.HybridWebDemo -DemoID bridge-basics`.
+[`Example/README.md`](Example/README.md) lists every demo with its ID and explains how to add a new one.
 
 ## Development
 

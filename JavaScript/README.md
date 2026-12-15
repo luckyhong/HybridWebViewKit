@@ -17,8 +17,12 @@ same page works in a browser.
 
 ## Install
 
+The package will be published to npm as `hybridweb-bridge`. It is not published yet; until it is, install it from a
+clone of the repository (npm links the folder into `node_modules`, so imports work as they will from npm):
+
 ```bash
-npm install hybridweb-bridge
+git clone https://github.com/luckyhong/HybridWebViewKit.git
+npm install ./HybridWebViewKit/JavaScript
 ```
 
 The package has no dependencies. In the app, the copy that the app injects is the one that runs (the first copy
