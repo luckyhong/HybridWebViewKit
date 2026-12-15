@@ -75,7 +75,12 @@ public final class HybridWebNavigationItemCoordinator {
         session: HybridWebSession,
         itemProvider: ItemProvider? = nil
     ) {
-        self.init(viewController: viewController, session: session, itemProvider: itemProvider, managesBarButtonItems: true)
+        self.init(
+            viewController: viewController,
+            session: session,
+            itemProvider: itemProvider,
+            managesBarButtonItems: true
+        )
     }
 
     init(

@@ -124,7 +124,9 @@ package struct HybridWebCookieSyncPlanner {
         if copiesToWeb {
             plan.toWeb = nativeSide.entries.values
                 .filter { $0.normalized != webSide.entries[$0.normalized.key]?.normalized }
-                .filter { !webMemory.rejected.contains($0.normalized) && !webSide.httpOnlyKeys.contains($0.normalized.key) }
+                .filter {
+                    !webMemory.rejected.contains($0.normalized) && !webSide.httpOnlyKeys.contains($0.normalized.key)
+                }
                 .map(\.original)
         }
         if copiesToNative {
@@ -133,7 +135,10 @@ package struct HybridWebCookieSyncPlanner {
                     guard let existing = nativeSide.entries[entry.normalized.key] else { return true }
                     return direction == .webToNative && existing.normalized != entry.normalized
                 }
-                .filter { !nativeMemory.rejected.contains($0.normalized) && !nativeSide.httpOnlyKeys.contains($0.normalized.key) }
+                .filter {
+                    !nativeMemory.rejected.contains($0.normalized)
+                        && !nativeSide.httpOnlyKeys.contains($0.normalized.key)
+                }
                 .map(\.original)
         }
         return finish(plan, native: nativeSide.entries, web: webSide.entries)
@@ -292,7 +297,10 @@ package struct HybridWebCookieSyncPlanner {
     }
 
     /// Keys added, changed or removed in `current` relative to `snapshot`.
-    private static func changedKeys(_ current: [HybridWebCookieKey: Entry], since snapshot: Store) -> Set<HybridWebCookieKey> {
+    private static func changedKeys(
+        _ current: [HybridWebCookieKey: Entry],
+        since snapshot: Store
+    ) -> Set<HybridWebCookieKey> {
         var keys = Set(snapshot.keys.filter { current[$0] == nil })
         for (key, entry) in current where snapshot[key] != entry.normalized {
             keys.insert(key)
@@ -333,7 +341,11 @@ package struct HybridWebCookieSyncPlanner {
             toNative: plan.toNative.sorted(by: Self.inKeyOrder),
             deleteFromNative: plan.deleteFromNative.sorted(by: Self.inKeyOrder)
         )
-        nativeSnapshot = Self.applying(sorted.toNative, deleting: sorted.deleteFromNative, to: native.mapValues(\.normalized))
+        nativeSnapshot = Self.applying(
+            sorted.toNative,
+            deleting: sorted.deleteFromNative,
+            to: native.mapValues(\.normalized)
+        )
         webSnapshot = Self.applying(sorted.toWeb, deleting: sorted.deleteFromWeb, to: web.mapValues(\.normalized))
         let webKeys = Set(sorted.toWeb.map(\.key))
         let nativeKeys = Set(sorted.toNative.map(\.key))
@@ -350,7 +362,11 @@ package struct HybridWebCookieSyncPlanner {
         return sorted
     }
 
-    private static func applying(_ writes: [HybridWebCookie], deleting keys: [HybridWebCookieKey], to store: Store) -> Store {
+    private static func applying(
+        _ writes: [HybridWebCookie],
+        deleting keys: [HybridWebCookieKey],
+        to store: Store
+    ) -> Store {
         var store = store
         for cookie in writes {
             store[cookie.key] = cookie.normalized()

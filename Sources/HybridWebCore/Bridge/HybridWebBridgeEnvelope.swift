@@ -160,7 +160,12 @@ public struct HybridWebBridgeResponse: Sendable, Equatable {
             let code = error["code"]?.stringValue,
             let message = error["message"]?.stringValue
         else { return nil }
-        return .failure(id: id, HybridWebBridgeError(HybridWebBridgeErrorCode(rawValue: code), message: message, details: error["details"]))
+        let bridgeError = HybridWebBridgeError(
+            HybridWebBridgeErrorCode(rawValue: code),
+            message: message,
+            details: error["details"]
+        )
+        return .failure(id: id, bridgeError)
     }
 
     /// The wire representation.

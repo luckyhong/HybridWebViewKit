@@ -16,7 +16,7 @@ opt_in_rules:
   - toggle_bool
   - unneeded_parentheses_in_closure_argument
 line_length:
-  warning: 160
+  warning: 120
   ignores_comments: true
   ignores_urls: true
 type_body_length:

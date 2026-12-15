@@ -213,7 +213,9 @@ public final class HybridWebCookieSync {
         }
     }
 
-    private func currentCookies(of session: HybridWebSession) async -> (native: [HybridWebCookie], web: [HybridWebCookie]) {
+    private func currentCookies(
+        of session: HybridWebSession
+    ) async -> (native: [HybridWebCookie], web: [HybridWebCookie]) {
         let web = await session.cookies()
         let native = (nativeStorage.cookies ?? []).map(HybridWebCookie.init)
         return (native, web)

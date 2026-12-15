@@ -94,7 +94,9 @@ private struct HybridWebContainerContent: View {
         self.closeAction = closeAction
         self.backInterceptionHandler = backInterceptionHandler
         // The host owns the session: this object only follows its state.
-        _sessionObject = StateObject(wrappedValue: HybridWebSessionObject(session: session, closesSessionOnRelease: false))
+        _sessionObject = StateObject(
+            wrappedValue: HybridWebSessionObject(session: session, closesSessionOnRelease: false)
+        )
     }
 
     var body: some View {

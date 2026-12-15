@@ -27,7 +27,9 @@ package enum HybridWebPublicKeyHasher {
             guard let skipped = DERElement.read(in: bytes, at: offset, limit: tbs.end) else { return nil }
             offset = skipped.end
         }
-        guard let element = DERElement.read(in: bytes, at: offset, limit: tbs.end), element.tag == 0x30 else { return nil }
+        guard let element = DERElement.read(in: bytes, at: offset, limit: tbs.end), element.tag == 0x30 else {
+            return nil
+        }
         return Data(bytes[element.start..<element.end])
     }
 
