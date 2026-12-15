@@ -109,7 +109,7 @@ targets; see <doc:TestingPlugins>.
 - ``HybridWebDebugOptions``
 - ``HybridWebSessionGroup``
 
-### Authentication
+### Authentication and key pinning
 
 - <doc:Authentication>
 - ``HybridWebAuthenticationChallengeHandling``

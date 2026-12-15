@@ -47,9 +47,9 @@ public final class HybridWebViewController: UIViewController {
     /// Whether the controller manages its `navigationItem`: the title, the back and close buttons and the
     /// swipe-back gesture. Set to `false` when a host such as SwiftUI owns the navigation bar; the
     /// controller then neither writes the navigation item nor creates the coordinator on its own, and
-    /// ``HybridWebNavigationBarHosting/setBackInterception(_:)`` does nothing. A popup's controller then
-    /// has no close button either, so the host provides its own close control. Set before the view
-    /// loads.
+    /// `HybridWebNavigationBarHosting.setBackInterception(_:)` (in HybridWebCapabilities) does nothing.
+    /// A popup's controller then has no close button either, so the host provides its own close control.
+    /// Set before the view loads.
     public var managesNavigationItem = true
     /// Called instead of leaving the container when the page asks to close, for example with
     /// `window.close()`. Without a handler the controller pops or dismisses itself. A popup's controller
