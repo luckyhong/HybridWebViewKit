@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Example Window</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body data-console="off">
+<main>
+  <header class="hero">
+    <span class="eyebrow">Popup · child session</span>
+    <h1>A window opened by the page</h1>
+    <p class="lead">It stands in for a sign-in window: it reports a result to the page that opened it and
+      closes itself.</p>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">This window</h2>
+    <div class="card">
+      <div class="field"><span class="key">Opened by</span><span class="value" id="via">–</span></div>
+      <div class="field"><span class="key"><code>window.opener</code></span><span class="value" id="opener">–</span></div>
+      <div class="field"><span class="key">Bridge</span><span class="value" id="bridge">–</span></div>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Report back</h2>
+    <div class="card">
+      <button class="row" id="approve">Send “approved” and close</button>
+      <button class="row" id="send">Send a message and stay open</button>
+      <button class="row destructive" id="close">window.close()</button>
+    </div>
+    <p class="group-footer" id="hint">The close button in the navigation bar and swiping the sheet down close the
+      window too.</p>
+  </section>
+</main>
+<script>
+  (() => {
+    const via = new URLSearchParams(window.location.search).get('via') || 'unknown';
+    document.getElementById('via').textContent = via;
+    document.getElementById('opener').textContent = window.opener ? 'Available' : 'None';
+    document.getElementById('bridge').textContent =
+      typeof window.HybridWeb === 'undefined' ? 'None, as in every popup' : 'Available';
+    if (!window.opener) {
+      ['approve', 'send'].forEach((id) => { document.getElementById(id).disabled = true; });
+      document.getElementById('hint').textContent =
+        'Without window.opener this window cannot report back. Close it with the button in the navigation bar or by swiping down.';
+    }
+
+    let count = 0;
+    const send = (text) => {
+      // Name the opener's origin instead of '*', so the result cannot reach another page.
+      if (window.opener) window.opener.postMessage({ type: 'demo-result', text }, window.location.origin);
+    };
+
+    document.getElementById('approve').addEventListener('click', () => {
+      send(`approved (opened by ${via})`);
+      window.close();
+    });
+    document.getElementById('send').addEventListener('click', () => {
+      count += 1;
+      send(`message ${count} (opened by ${via})`);
+    });
+    document.getElementById('close').addEventListener('click', () => window.close());
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Access Control</title>
+<link rel="stylesheet" href="/assets/demo.css">
+<style>
+  iframe { display: block; width: 100%; height: 150px; border: 0; background: transparent; }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <span class="eyebrow">Hybrid mode · demo-access://portal</span>
+    <h1>Who may call what</h1>
+    <p class="lead">Access rules grant methods per origin and frame. An authorizer adds the app's own rules,
+      and limits keep misbehaving pages in check.</p>
+    <span class="status" id="bridge-status">Connecting…</span>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">Access rules</h2>
+    <div class="card">
+      <button class="row" data-call="account.publicInfo">Read public information<span class="detail mono">granted</span></button>
+      <button class="row" data-call="account.delete">Delete the account<span class="detail mono">not granted</span></button>
+    </div>
+    <p class="group-footer"><code>account.delete</code> exists, but no rule grants it, so the call fails with
+      <code>not_authorized</code> before any native code runs.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Host authorization</h2>
+    <div class="card">
+      <div class="field"><span class="key">Signed in</span><span class="value" id="user">No</span></div>
+      <button class="row" data-call="account.profile">Read the profile<span class="detail mono">account.profile</span></button>
+      <button class="row" id="sign-in">Sign in with the app<span class="detail mono">account.signIn</span></button>
+      <button class="row" id="sign-out">Sign out<span class="detail mono">account.signOut</span></button>
+    </div>
+    <p class="group-footer">The app's <code>HybridWebBridgeAuthorizing</code> object allows the profile only for a
+      signed-in user; otherwise the call fails with <code>rejected_by_host</code>.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Embedded frame</h2>
+    <div class="card"><iframe src="/frame.html" title="Embedded frame"></iframe></div>
+    <p class="group-footer">Same origin, but a subframe: only <code>account.publicInfo</code> is granted to all frames.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Limits</h2>
+    <div class="card">
+      <button class="row" id="burst">Send 25 calls at once<span class="detail mono">rate_limited</span></button>
+      <button class="row" id="large">Send a 100 KB message<span class="detail mono">payload_too_large</span></button>
+    </div>
+    <p class="group-footer">This session allows 10 calls per second and 64 KB per message.</p>
+  </section>
+</main>
+<script src="/assets/demo.js"></script>
+<script>
+  (async () => {
+    const info = await Demo.connect();
+    Demo.bindCalls();
+    if (!info) return;
+    const user = document.getElementById('user');
+
+    document.getElementById('sign-in').addEventListener('click', async () => {
+      const result = await Demo.call('account.signIn');
+      if (result && result.signedIn) user.textContent = 'Yes, as Ada';
+    });
+    document.getElementById('sign-out').addEventListener('click', async () => {
+      await Demo.call('account.signOut');
+      user.textContent = 'No';
+    });
+
+    document.getElementById('burst').addEventListener('click', async () => {
+      const calls = Array.from({ length: 25 }, () => HybridWeb.call('account.publicInfo').then(() => 'ok', (error) => error.code));
+      const outcomes = await Promise.all(calls);
+      const counts = outcomes.reduce((result, code) => ({ ...result, [code]: (result[code] || 0) + 1 }), {});
+      Demo.log(counts.rate_limited ? 'error' : 'ok', '25 × account.publicInfo', counts);
+    });
+    document.getElementById('large').addEventListener('click', () => {
+      Demo.call('account.echo', { text: 'x'.repeat(100 * 1024) });
+    });
+  })();
+</script>
+</body>
+</html>

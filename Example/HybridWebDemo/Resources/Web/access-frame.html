@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embedded frame</title>
+<link rel="stylesheet" href="/assets/demo.css">
+<style>
+  body { padding: 0; background: var(--card); }
+  #result { padding: 0 16px 10px; margin: 0; font: -apple-system-footnote; color: var(--secondary); min-height: 1.5em; }
+</style>
+</head>
+<body data-console="off">
+<div class="card">
+  <button class="row" id="public">Read public information<span class="detail mono">granted</span></button>
+  <button class="row" id="profile">Read the profile<span class="detail mono">main frame only</span></button>
+</div>
+<p id="result" aria-live="polite">Calls from this frame show their result here.</p>
+<script>
+  const result = document.getElementById('result');
+  async function run(method) {
+    if (!window.HybridWeb) {
+      result.textContent = 'The bridge is not injected into this frame.';
+      return;
+    }
+    try {
+      await HybridWeb.ready();
+      const reply = await HybridWeb.call(method);
+      result.textContent = `✓ ${method}: ${JSON.stringify(reply)}`;
+    } catch (error) {
+      result.textContent = `✗ ${method}: ${error.code}`;
+    }
+  }
+  document.getElementById('public').addEventListener('click', () => run('account.publicInfo'));
+  document.getElementById('profile').addEventListener('click', () => run('account.profile'));
+</script>
+</body>
+</html>

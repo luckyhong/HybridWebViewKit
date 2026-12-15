@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign-in Required</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body data-console="off">
+<main>
+  <header class="hero">
+    <span class="eyebrow" style="color: var(--red)">HTTP Basic · 401 Unauthorized</span>
+    <h1>Sign-in required</h1>
+    <p class="lead">This is the server's own error page. The session shows it when no credential was given or
+      the server rejected the one that was given.</p>
+  </header>
+  <p class="note"><span><code>HybridWebHTTPCredentialHandler</code> answers only the first attempt. After the
+    server rejects the credential it returns <code>nil</code>, so the page shows the server's response instead of
+    retrying forever.</span></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Navigation Policy</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body data-console="off">
+<main>
+  <header class="hero">
+    <span class="eyebrow">Browser mode · Policy chain</span>
+    <h1>Tap a link</h1>
+    <p class="lead">Each navigation is decided before it starts. Nothing here needs the internet: blocked and
+      handed-off links never load.</p>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">Allowed</h2>
+    <div class="card">
+      <a class="row" href="/next.html"><span class="row-text">Open the next page<span class="row-sub">Default rule; loads in place</span></span><span class="chevron"></span></a>
+      <a class="row" href="/next.html" target="_blank"><span class="row-text">Open in a new window<span class="row-sub">New-window requests load in the current view</span></span><span class="chevron"></span></a>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Host policies</h2>
+    <div class="card">
+      <a class="row" href="https://blocked.example.com/offer"><span class="row-text">blocked.example.com<span class="row-sub">Cancelled by a host policy</span></span></a>
+      <a class="row" href="demo-route://settings"><span class="row-text">demo-route://settings<span class="row-sub">Routed to native code</span></span></a>
+      <a class="row" href="https://old.example.com/page"><span class="row-text">old.example.com<span class="row-sub">Replaced with a different request</span></span></a>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Asynchronous policy</h2>
+    <div class="card">
+      <a class="row" href="https://partner.example.com/"><span class="row-text">partner.example.com<span class="row-sub">Checked for 0.6 s, then handed to the system</span></span></a>
+      <a class="row" href="https://slow.example.com/"><span class="row-text">slow.example.com<span class="row-sub">The check exceeds the 1.5 s timeout</span></span></a>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Built-in rules</h2>
+    <div class="card">
+      <a class="row" href="mailto:hello@example.com"><span class="row-text">mailto:hello@example.com<span class="row-sub">Allowed external scheme</span></span></a>
+      <a class="row" href="http://example.com/"><span class="row-text">http://example.com<span class="row-sub">Plain HTTP is blocked</span></span></a>
+      <a class="row" href="other-app://open"><span class="row-text">other-app://open<span class="row-sub">Unknown scheme is cancelled</span></span></a>
+    </div>
+    <p class="group-footer">Built-in rules run before host policies, and no host policy can re-enable what they block.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>External Sign-In</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body data-console="off">
+<main>
+  <header class="hero">
+    <span class="eyebrow">Browser mode · ASWebAuthenticationSession</span>
+    <h1>Sign in with a provider</h1>
+    <p class="lead">Identity providers such as Google refuse to sign people in inside an embedded web view.
+      <code>HybridWebExternalAuthenticator</code> hands navigations to the provider to the system's sign-in
+      sheet instead, and the provider's redirect to the callback ends the sheet.</p>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">Start a sign-in</h2>
+    <div class="card">
+      <a class="row" id="link" href="#"><span class="row-text">Sign in<span class="row-sub">A link in this page: the navigation is handed off instead of loaded</span></span><span class="chevron"></span></a>
+      <button class="row" id="window"><span class="row-text">Sign in in a new window<span class="row-sub">A blank window sent to the provider closes; the sign-in belongs to this page</span></span></button>
+    </div>
+    <p class="group-footer">Hand-off events and results appear in the panel below the page and in the Event Log.</p>
+  </section>
+
+  <p class="note"><span><strong>Placeholder provider.</strong> The address is on <code>example.com</code> and has
+    no sign-in page, so the sheet only shows the domain's placeholder page. Close the sheet to see the
+    cancelled result. Replace the address in this page, and the rule and callback scheme in
+    <code>ExternalSignInDemo.swift</code>, with your provider's values. Its <code>redirect_uri</code> must be
+    the rule's callback.</span></p>
+</main>
+<script>
+  (() => {
+    // Replace with your provider's authorization address; the redirect_uri must match the rule's callback.
+    const providerURL = 'https://example.com/oauth/authorize'
+      + '?client_id=REPLACE_WITH_YOUR_CLIENT_ID'
+      + '&response_type=code'
+      + `&redirect_uri=${encodeURIComponent('hybridwebdemo-signin://callback')}`
+      + '&state=demo';
+
+    document.getElementById('link').href = providerURL;
+    document.getElementById('window').addEventListener('click', () => {
+      const opened = window.open();
+      if (opened) opened.location = providerURL;
+    });
+  })();
+</script>
+</body>
+</html>

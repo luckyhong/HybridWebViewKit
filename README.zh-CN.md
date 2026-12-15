@@ -335,12 +335,16 @@ JS SDK 另有 [README](JavaScript/README.md)。
 
 ## 示例 App
 
-[`Example/`](Example) 是一个 UIKit 示例，逐一演示各模式：浏览器页面、跟随深色模式的自适应高度本地文档、
-由虚拟主机提供并接入标准插件和自定义插件的 Hybrid 页面、导航策略，以及 SwiftUI 容器。
+[`Example/`](Example) 是一个 UIKit 示例 App，每项功能都有可交互的演示页，按主题分组：浏览器模式、自适应高度的本地文档与
+SwiftUI 容器；类型化的 JS 桥调用与事件、标准插件与设备插件、访问规则与限流；导航策略、弹出窗口、外部登录、HTTP 认证与公钥固定；
+下载、Cookie 同步与加载错误；以及事件流。所有演示都使用内置页面或 App 内的小型 HTTP 服务器，离线即可运行；只有少数可选步骤需要联网。
+工程还包含演示用自定义插件的单元测试，以及在桌面浏览器中预览其 JS 桥页面的示例。
 
 ```bash
 open Example/HybridWebDemo.xcodeproj
 ```
+
+各演示页的内容以及如何新增演示，见 [`Example/README.md`](Example/README.md)。
 
 ## 开发
 

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JavaScript Bridge</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body>
+<main>
+  <header class="hero">
+    <span class="eyebrow">Hybrid mode · demo-bridge://playground</span>
+    <h1>Call native code</h1>
+    <p class="lead">This page talks to a Swift plugin through <code>window.HybridWeb</code>. Every call is
+      checked against the access rules and answered exactly once.</p>
+    <span class="status" id="bridge-status">Connecting…</span>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">Request and reply</h2>
+    <div class="card">
+      <div class="field"><label for="name">Name</label><input id="name" value="Ada" autocomplete="off" autocapitalize="words"></div>
+      <button class="row" id="hello">Say hello<span class="detail mono">greeting.hello</span></button>
+    </div>
+    <p class="group-footer">The plugin decodes <code>{ name }</code> into a Swift struct and encodes its reply as JSON.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Events from native code</h2>
+    <div class="card">
+      <button class="row" id="countdown">Start a countdown<span class="detail mono">greeting.countdown</span></button>
+      <div class="field"><span class="key">Last <code>greeting.tick</code></span><span class="value" id="tick">–</span></div>
+    </div>
+    <p class="group-footer">The native side calls <code>session.emit(_:)</code>; the page listens with <code>HybridWeb.on('greeting.tick')</code>.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Failures</h2>
+    <div class="card">
+      <button class="row" data-call="greeting.hello" data-params='{"name":"   "}'>Send invalid parameters<span class="detail mono">invalid_params</span></button>
+      <button class="row" data-call="greeting.goodbye">Call a missing method<span class="detail mono">method_not_found</span></button>
+      <button class="row" id="timeout">Time out after 1 second<span class="detail mono">timeout</span></button>
+      <button class="row" data-call="greeting.fail">Throw a Swift error<span class="detail mono">internal_error</span></button>
+    </div>
+    <p class="group-footer">Error codes are stable, so pages can rely on them. A Swift error that is not a
+      <code>HybridWebBridgeError</code> becomes <code>internal_error</code> without details.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Granted to this page</h2>
+    <div class="card"><div class="prose"><code id="granted">–</code></div></div>
+  </section>
+</main>
+<script src="/assets/demo.js"></script>
+<script>
+  (async () => {
+    const info = await Demo.connect();
+    Demo.bindCalls();
+    if (!info) return;
+    document.getElementById('granted').textContent = [...info.methods, ...info.events.map((name) => `${name} (event)`)].join('\n');
+
+    document.getElementById('hello').addEventListener('click', () => {
+      Demo.call('greeting.hello', { name: document.getElementById('name').value });
+    });
+    document.getElementById('countdown').addEventListener('click', () => {
+      Demo.call('greeting.countdown', { from: 3 });
+    });
+    document.getElementById('timeout').addEventListener('click', () => {
+      Demo.call('greeting.wait', { seconds: 3 }, { timeout: 1000 });
+    });
+    Demo.listen('greeting.tick', ({ remaining }) => {
+      document.getElementById('tick').textContent = remaining === 0 ? 'Done' : `${remaining} remaining`;
+    });
+  })();
+</script>
+</body>
+</html>

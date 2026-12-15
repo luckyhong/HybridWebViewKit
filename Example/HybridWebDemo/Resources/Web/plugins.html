@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Standard Plugins</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body>
+<main>
+  <header class="hero">
+    <span class="eyebrow">HybridWebCapabilities</span>
+    <h1>Standard plugins</h1>
+    <p class="lead">Ready-made plugins for everyday hybrid pages. Dialogs, sheets and bar buttons are drawn by
+      the app with UIKit.</p>
+    <span class="status" id="bridge-status">Connecting…</span>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">App</h2>
+    <div class="card">
+      <button class="row" data-call="app.getInfo">Get app information<span class="detail mono">app.getInfo</span></button>
+    </div>
+    <p class="group-footer">Switch to dark mode or send the app to the background: the page receives
+      <code>app.themeChanged</code>, <code>app.lifecycle</code> and <code>app.visibility</code> events.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Interface</h2>
+    <div class="card">
+      <button class="row" data-call="ui.toast" data-params='{"message":"Saved to your library"}'>Show a toast<span class="detail mono">ui.toast</span></button>
+      <button class="row" data-call="ui.alert" data-params='{"title":"Welcome","message":"This alert is presented by the app.","buttonTitle":"Got It"}'>Show an alert<span class="detail mono">ui.alert</span></button>
+      <button class="row" data-call="ui.confirm" data-params='{"title":"Delete Draft?","message":"You can’t undo this action.","confirmTitle":"Delete","cancelTitle":"Keep"}'>Ask for confirmation<span class="detail mono">ui.confirm</span></button>
+      <button class="row" data-call="ui.actionSheet" data-params='{"title":"Sort By","options":["Newest First","Oldest First","Title"]}'>Choose from an action sheet<span class="detail mono">ui.actionSheet</span></button>
+      <button class="row" id="loading">Show loading for 2 seconds<span class="detail mono">ui.showLoading</span></button>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Navigation bar</h2>
+    <div class="card">
+      <button class="row" data-call="navigation.setTitle" data-params='{"title":"Title from the Page"}'>Set the title<span class="detail mono">navigation.setTitle</span></button>
+      <button class="row" data-call="navigation.setButtons" data-params='{"buttons":[{"id":"favorite","systemImage":"star"},{"id":"refresh","systemImage":"arrow.clockwise"}]}'>Add bar buttons<span class="detail mono">navigation.setButtons</span></button>
+      <button class="row" data-call="navigation.setButtons" data-params='{"buttons":[]}'>Remove bar buttons<span class="detail mono">navigation.setButtons</span></button>
+      <div class="field"><label for="intercept">Intercept the back button</label><input type="checkbox" class="switch" id="intercept" role="switch"></div>
+    </div>
+    <p class="group-footer">While back is intercepted, the back button sends <code>navigation.backRequested</code>
+      and the page decides whether to leave with <code>navigation.close</code>.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">System</h2>
+    <div class="card">
+      <button class="row" data-call="haptics.notification" data-params='{"type":"success"}'>Play a success haptic<span class="detail mono">haptics.notification</span></button>
+      <button class="row" data-call="share.open" data-params='{"title":"HybridWebViewKit","text":"A secure, composable WKWebView container.","url":"https://github.com/luckyhong/HybridWebViewKit"}'>Share a link<span class="detail mono">share.open</span></button>
+      <button class="row" data-call="clipboard.writeText" data-params='{"text":"Copied by a hybrid page"}'>Copy text<span class="detail mono">clipboard.writeText</span></button>
+      <button class="row" data-call="clipboard.readText">Read the clipboard<span class="detail mono">off by default</span></button>
+      <button class="row" data-call="network.getStatus">Get network status<span class="detail mono">network.getStatus</span></button>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Storage</h2>
+    <div class="card">
+      <div class="field"><label for="note">Value</label><input id="note" value="Remember the milk" autocomplete="off"></div>
+      <button class="row" id="store">Save under “note”<span class="detail mono">storage.set</span></button>
+      <button class="row" data-call="storage.get" data-params='{"key":"note"}'>Read “note”<span class="detail mono">storage.get</span></button>
+      <button class="row" data-call="storage.keys">List keys<span class="detail mono">storage.keys</span></button>
+      <button class="row destructive" data-call="storage.clear">Clear storage<span class="detail mono">storage.clear</span></button>
+    </div>
+    <p class="group-footer">Values are kept per page origin in <code>UserDefaults</code>, within a quota.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Routing</h2>
+    <div class="card">
+      <button class="row" data-call="router.open" data-params='{"url":"demo://settings/notifications"}'>Open a native screen<span class="detail mono">router.open</span></button>
+      <button class="row" data-call="router.openExternal" data-params='{"url":"mailto:hello@example.com"}'>Open Mail<span class="detail mono">router.openExternal</span></button>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Media and files</h2>
+    <div class="card">
+      <button class="row" id="pick">Pick up to three photos<span class="detail mono">media.pickImages</span></button>
+      <div class="thumbs" id="thumbs"></div>
+      <button class="row" data-call="scanner.scan">Scan a code<span class="detail mono">scanner.scan</span></button>
+      <button class="row" id="download">Download a PDF<span class="detail mono">file.download</span></button>
+    </div>
+    <p class="group-footer">Photos are downscaled JPEG data URLs within a size budget. The PDF comes from the
+      app's local server and opens in Quick Look.</p>
+  </section>
+</main>
+<script src="/assets/demo.js"></script>
+<script>
+  const pdfURL = '{{PDF_URL}}';
+  (async () => {
+    const info = await Demo.connect();
+    Demo.bindCalls();
+    if (!info) return;
+
+    ['app.lifecycle', 'app.visibility', 'app.themeChanged', 'app.safeAreaChanged', 'network.changed']
+      .forEach((name) => Demo.listen(name));
+
+    document.getElementById('loading').addEventListener('click', async () => {
+      await Demo.call('ui.showLoading', { message: 'Loading…' });
+      setTimeout(() => Demo.call('ui.hideLoading'), 2000);
+    });
+
+    Demo.listen('navigation.buttonTapped', ({ id }) => {
+      Demo.call('ui.toast', { message: id === 'favorite' ? 'Added to favorites' : 'Refreshing…' });
+    });
+    const intercept = document.getElementById('intercept');
+    intercept.addEventListener('change', () => {
+      Demo.call('navigation.setBackInterception', { enabled: intercept.checked });
+    });
+    Demo.listen('navigation.backRequested', async () => {
+      const reply = await Demo.call('ui.confirm', {
+        title: 'Leave This Page?', message: 'The page intercepted the back button.',
+        confirmTitle: 'Leave', cancelTitle: 'Stay',
+      });
+      if (reply && reply.confirmed) Demo.call('navigation.close');
+    });
+
+    document.getElementById('store').addEventListener('click', () => {
+      Demo.call('storage.set', { key: 'note', value: document.getElementById('note').value });
+    });
+
+    document.getElementById('pick').addEventListener('click', async () => {
+      const result = await Demo.call('media.pickImages', { maxCount: 3, maxDimension: 512 });
+      const thumbs = document.getElementById('thumbs');
+      thumbs.textContent = '';
+      ((result && result.images) || []).forEach((image) => {
+        const element = document.createElement('img');
+        element.src = image.dataURL;
+        element.alt = `Picked photo, ${image.width} by ${image.height} pixels`;
+        thumbs.appendChild(element);
+      });
+    });
+
+    document.getElementById('download').addEventListener('click', () => {
+      Demo.call('file.download', { url: pdfURL });
+    });
+  })();
+</script>
+</body>
+</html>

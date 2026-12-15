@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Field Notes</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body data-console="off">
+<main>
+  <header class="hero">
+    <span class="eyebrow">Browser mode · No bridge</span>
+    <h1>Field Notes</h1>
+    <p class="lead">A small website served by the app's local HTTP server. In browser mode the page runs its
+      own scripts, but it cannot reach native code.</p>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">Navigate</h2>
+    <div class="card">
+      <a class="row" href="/browser/article"><span class="row-text">Read an article<span class="row-sub">Loads in place; go back with the toolbar</span></span><span class="chevron"></span></a>
+      <a class="row" href="/browser/slow"><span class="row-text">Open a slow page<span class="row-sub">The server waits two seconds</span></span><span class="chevron"></span></a>
+      <a class="row" href="/browser/article" target="_blank"><span class="row-text">Open in a new window<span class="row-sub"><code>target="_blank"</code> loads in the current view</span></span><span class="chevron"></span></a>
+    </div>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Leave the page</h2>
+    <div class="card">
+      <a class="row" href="mailto:hello@example.com"><span class="row-text">Send an email<span class="row-sub">Allowed external scheme <code>mailto:</code></span></span></a>
+      <a class="row" href="tel:+15550100"><span class="row-text">Call a phone number<span class="row-sub">Allowed external scheme <code>tel:</code></span></span></a>
+      <a class="row" href="other-app://open"><span class="row-text">Open another app<span class="row-sub">Unknown scheme, blocked by a built-in rule</span></span></a>
+      <a class="row" href="https://www.swift.org"><span class="row-text">Visit swift.org<span class="row-sub">Needs an internet connection</span></span><span class="chevron"></span></a>
+    </div>
+    <p class="group-footer">The event log shows the rule that decided each navigation.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">This request</h2>
+    <div class="card">
+      <div class="prose"><span class="row-sub">User agent sent to the server</span><br><code>{{USER_AGENT}}</code></div>
+      <div class="field"><span class="key">Scripts</span><span class="value" id="scripts">Off</span></div>
+      <div class="field"><span class="key">Bridge</span><span class="value" id="bridge">Not injected</span></div>
+    </div>
+    <p class="group-footer">The app appends <code>HybridWebDemo/1.0</code> to WebKit's user agent instead of replacing it.</p>
+  </section>
+</main>
+<script>
+  document.getElementById('scripts').textContent = 'On';
+  document.getElementById('bridge').textContent = window.HybridWeb ? 'Injected' : 'Not injected';
+</script>
+</body>
+</html>

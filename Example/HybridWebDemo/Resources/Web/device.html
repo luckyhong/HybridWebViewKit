@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Device Plugins</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body>
+<main>
+  <header class="hero">
+    <span class="eyebrow">HybridWebDeviceCapabilities</span>
+    <h1>Device features</h1>
+    <p class="lead">Plugins that need the user's permission. The first call asks for it; a denied permission
+      fails with <code>permission_denied</code>.</p>
+    <span class="status" id="bridge-status">Connecting…</span>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">Photo library</h2>
+    <div class="card">
+      <div class="thumbs"><img id="badge" alt="Generated badge to save"></div>
+      <button class="row" id="save">Save this badge to Photos<span class="detail mono">album.saveImage</span></button>
+    </div>
+    <p class="group-footer">Asks for add-only access, which cannot read the library. Only image <code>data:</code>
+      URLs are accepted, so the plugin never fetches a URL chosen by the page.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Location</h2>
+    <div class="card">
+      <button class="row" data-call="location.getCurrent">Get the current location<span class="detail mono">location.getCurrent</span></button>
+    </div>
+    <p class="group-footer">One location fix with when-in-use permission. In the Simulator, choose a location under
+      Features › Location first.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Camera</h2>
+    <div class="card">
+      <button class="row" id="capture">Take a photo<span class="detail mono">camera.capture</span></button>
+      <div class="thumbs" id="photo"></div>
+    </div>
+    <p class="group-footer">Devices without a camera, such as the Simulator, report <code>unsupported</code>.</p>
+  </section>
+</main>
+<script src="/assets/demo.js"></script>
+<script>
+  function drawBadge() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 360;
+    canvas.height = 360;
+    const context = canvas.getContext('2d');
+    const gradient = context.createLinearGradient(0, 0, 360, 360);
+    gradient.addColorStop(0, '#0a84ff');
+    gradient.addColorStop(1, '#5e5ce6');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 360, 360);
+    context.fillStyle = '#ffffff';
+    context.textAlign = 'center';
+    context.font = '600 40px -apple-system, sans-serif';
+    context.fillText('HybridWeb', 180, 170);
+    context.font = '400 26px -apple-system, sans-serif';
+    context.fillText(new Date().toLocaleDateString(), 180, 215);
+    return canvas.toDataURL('image/png');
+  }
+
+  (async () => {
+    const badge = drawBadge();
+    document.getElementById('badge').src = badge;
+    const info = await Demo.connect();
+    Demo.bindCalls();
+    if (!info) return;
+
+    document.getElementById('save').addEventListener('click', () => {
+      Demo.call('album.saveImage', { dataURL: badge });
+    });
+    document.getElementById('capture').addEventListener('click', async () => {
+      const result = await Demo.call('camera.capture', { maxDimension: 1024 });
+      const photo = document.getElementById('photo');
+      photo.textContent = '';
+      if (result && result.image) {
+        const image = document.createElement('img');
+        image.src = result.image.dataURL;
+        image.alt = 'Captured photo';
+        photo.appendChild(image);
+      }
+    });
+  })();
+</script>
+</body>
+</html>

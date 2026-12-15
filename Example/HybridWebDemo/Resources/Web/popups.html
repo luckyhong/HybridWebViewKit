@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Popup Windows</title>
+<link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body>
+<main>
+  <header class="hero">
+    <span class="eyebrow">Browser mode · newWindowBehavior = .popup</span>
+    <h1>Open a window</h1>
+    <p class="lead">Each window this page opens becomes a child session, which the controller presents as a
+      sheet. A window has no bridge, follows this session's navigation rules and shares its cookies.</p>
+  </header>
+
+  <section class="group">
+    <h2 class="group-title">Ways to open a window</h2>
+    <div class="card">
+      <button class="row" id="open"><span class="row-text">window.open()<span class="row-sub">Opened in the tap handler, as sign-in libraries do</span></span></button>
+      <button class="row" id="blank"><span class="row-text">Blank window, address set later<span class="row-sub">For pages that only know the address after some work</span></span></button>
+      <a class="row" href="/window.html?via=link" target="_blank"><span class="row-text">A link with target="_blank"<span class="row-sub">Opens the same page, but without <code>window.opener</code></span></span><span class="chevron"></span></a>
+    </div>
+    <p class="group-footer">WebKit blocks windows opened later, after an asynchronous call: open the window
+      during the tap and navigate it afterwards. Like other browsers, WebKit gives a window opened by a link no
+      <code>window.opener</code> unless the link has <code>rel="opener"</code>, so that window cannot report back.</p>
+  </section>
+
+  <section class="group">
+    <h2 class="group-title">Results</h2>
+    <div class="card">
+      <div class="field"><span class="key">Last message from a window</span><span class="value" id="last">–</span></div>
+    </div>
+    <p class="group-footer">The window reports with <code>postMessage</code>. This page accepts only messages
+      from its own origin; a page that talks to a sign-in window checks the provider's origin instead.</p>
+  </section>
+</main>
+<script src="/assets/demo.js"></script>
+<script>
+  (() => {
+    document.getElementById('open').addEventListener('click', () => {
+      const opened = window.open('/window.html?via=open', 'demo-window');
+      Demo.info('window.open()', opened ? 'The window opened as a sheet.' : 'The window was not opened.');
+    });
+
+    document.getElementById('blank').addEventListener('click', () => {
+      const opened = window.open();
+      if (!opened) {
+        Demo.log('error', 'window.open()', 'The window was not opened.');
+        return;
+      }
+      Demo.info('window.open()', 'A blank window opened; its address follows in 0.3 s.');
+      setTimeout(() => { opened.location = '/window.html?via=blank'; }, 300);
+    });
+
+    window.addEventListener('message', (event) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data || {};
+      if (data.type !== 'demo-result') return;
+      document.getElementById('last').textContent = data.text;
+      Demo.log('event', 'message from the window', data.text);
+    });
+  })();
+</script>
+</body>
+</html>
