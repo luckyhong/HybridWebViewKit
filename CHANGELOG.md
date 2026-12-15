@@ -5,6 +5,13 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+### Fixed
+- An opaque `HybridWebView` painted the area behind a page shorter than the view with the system background
+  instead of the page's own background, which showed as a strip of a different color, for example over the
+  home indicator in a popup's sheet. The view no longer sets the color of the web view's scroll view, so
+  WebKit derives it from the `<html>` and `<body>` backgrounds; transparent views still clear it.
+  Affected every release since 0.1.0.
+
 ## [0.3.2] - 2026-12-15
 
 ### Changed

@@ -203,7 +203,10 @@ public final class HybridWebView: UIView {
         guard let webView = session?.webView else { return }
         webView.isOpaque = !isTransparent
         webView.backgroundColor = isTransparent ? .clear : .systemBackground
-        webView.scrollView.backgroundColor = isTransparent ? .clear : .systemBackground
+        // Behind a page shorter than the view, for example over the home indicator in a sheet, WebKit paints
+        // the scroll view with a color derived from the page's background. A color set here would override
+        // it; nil hands the area back to WebKit after transparency ends.
+        webView.scrollView.backgroundColor = isTransparent ? .clear : nil
     }
 
     private func configureRefreshControl() {
