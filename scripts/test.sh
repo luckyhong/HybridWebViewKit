@@ -113,9 +113,23 @@ run_on() {
     if xcodebuild_on "$@" >>"$log" 2>&1; then status=0; else status=$?; fi
     save_simulator_log "$udid" "$version" "$run_started"
     grep -E "error:|Test Case '.*' failed|\*\* TEST" "$log" || true
-    passed=$(grep -cE "Test Case '.*' passed" "$log" || true)
-    failed=$(grep -cE "Test Case '.*' failed" "$log" || true)
-    echo "    passed: $passed, failed: $failed"
+    # Count from XCTest's summary of each test bundle ("Test Suite 'X.xctest' passed" followed by
+    # "Executed N tests, with F failures"), not from "Test Case ... passed" lines: the simulator's log can
+    # be printed into the middle of a test case line, and grep then misses that test.
+    read -r executed failures bundles <<EOF
+$(awk '
+        /^Test Suite .*\.xctest. (passed|failed) at/ { pending = 1; next }
+        pending && /Executed [0-9]+ tests?, with [0-9]+ failures?/ {
+            match($0, /Executed [0-9]+ tests?, with [0-9]+ failures?/)
+            split(substr($0, RSTART, RLENGTH), words, " ")
+            executed += words[2]; failures += words[5]; bundles += 1; pending = 0
+        }
+        END { printf "%d %d %d", executed, failures, bundles }
+    ' "$log")
+EOF
+    bundle_noun="test bundles"
+    [ "$bundles" -eq 1 ] && bundle_noun="test bundle"
+    echo "    passed: $((executed - failures)), failed: $failures (executed $executed in $bundles $bundle_noun)"
     if [ "$status" -ne 0 ]; then
         echo "error: tests failed on iOS $version; full log: $log" >&2
         return 1
