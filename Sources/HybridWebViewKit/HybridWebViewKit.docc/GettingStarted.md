@@ -18,7 +18,7 @@ Add the package to your project in Xcode, or reference it from another package:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/luckyhong/HybridWebViewKit.git", from: "0.3.0"),
+    .package(url: "https://github.com/luckyhong/HybridWebViewKit.git", from: "0.3.1"),
 ],
 targets: [
     .target(name: "MyFeature", dependencies: [
