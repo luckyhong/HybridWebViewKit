@@ -54,7 +54,7 @@ JavaScript 桥与原生通信的可信 Hybrid 页面。
 - **默认安全。** 默认只允许 HTTPS；自定义 scheme 需白名单放行；`javascript:`、顶层 `data:`、游离的 `file:`
   一律拦截；桥调用按 **origin、frame、method** 三个维度鉴权，origin 取自 WebKit，绝不信任消息体自报。
 
-### JS 桥
+### 桥的设计
 
 原生能力只通过有类型的插件暴露，也只对你允许的页面开放。
 

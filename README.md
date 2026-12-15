@@ -56,7 +56,7 @@ What a page may do is configured, never assumed.
   (`javascript:`, top-level `data:`, stray `file:`) are always blocked, and bridge calls are authorized
   per **origin, frame and method**. The origin comes from WebKit, never from the message payload.
 
-### The bridge
+### Bridge design
 
 Native code is reachable only through typed plugins, and only from the pages you allow.
 
