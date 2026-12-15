@@ -116,7 +116,10 @@ run_on() {
     # Count from XCTest's summary of each test bundle ("Test Suite 'X.xctest' passed" followed by
     # "Executed N tests, with F failures"), not from "Test Case ... passed" lines: the simulator's log can
     # be printed into the middle of a test case line, and grep then misses that test.
-    read -r executed failures bundles <<EOF
+    # A test that crashes or exceeds its time allowance gets no summary: xcodebuild restarts the test
+    # process without it, and only lists it under "Failing tests:". Those restarts and that list are
+    # counted too, so a crash is reported as a failure.
+    read -r executed failures bundles listed restarts <<EOF
 $(awk '
         /^Test Suite .*\.xctest. (passed|failed) at/ { pending = 1; next }
         pending && /Executed [0-9]+ tests?, with [0-9]+ failures?/ {
@@ -124,12 +127,21 @@ $(awk '
             split(substr($0, RSTART, RLENGTH), words, " ")
             executed += words[2]; failures += words[5]; bundles += 1; pending = 0
         }
-        END { printf "%d %d %d", executed, failures, bundles }
+        /Restarting after unexpected exit/ { restarts += 1 }
+        /^Failing tests:$/ { in_list = 1; next }
+        in_list && /^\t/ { if (!($0 in failing)) { failing[$0] = 1; listed += 1 }; next }
+        in_list { in_list = 0 }
+        END { printf "%d %d %d %d %d", executed, failures, bundles, listed, restarts }
     ' "$log")
 EOF
+    failed=$failures
+    [ "$listed" -gt "$failed" ] && failed=$listed
     bundle_noun="test bundles"
     [ "$bundles" -eq 1 ] && bundle_noun="test bundle"
-    echo "    passed: $((executed - failures)), failed: $failures (executed $executed in $bundles $bundle_noun)"
+    echo "    passed: $((executed - failures)), failed: $failed (executed $executed in $bundles $bundle_noun)"
+    if [ "$restarts" -gt 0 ]; then
+        echo "    restarted $restarts time(s) after a crash or timeout; tests run before a restart are not counted"
+    fi
     if [ "$status" -ne 0 ]; then
         echo "error: tests failed on iOS $version; full log: $log" >&2
         return 1
