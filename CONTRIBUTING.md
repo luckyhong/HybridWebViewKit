@@ -60,7 +60,8 @@ in the table of [`Example/README.md`](Example/README.md), which describes the st
 serve pages from a virtual host or from the app's local HTTP server. Check the demo in light and dark mode
 before opening the pull request. Bug fixes and internal changes don't need a demo. When you change the bridge
 demo's `GreetingPlugin`, update its tests in `Example/HybridWebDemoTests` and its mirror in
-`Example/BrowserPreview` (mock handlers and `greeting.d.ts`) in the same pull request.
+`Example/BrowserPreview` (mock handlers and `greeting.d.ts`) in the same pull request. `Example/HybridWebDemoUITests`
+taps the dialogs of the Standard Plugins demo page by their titles; update it when you change them.
 
 ## Design principles
 

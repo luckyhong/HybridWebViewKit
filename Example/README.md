@@ -59,7 +59,9 @@ demos.
 `HybridWebDemoTests` unit-tests `GreetingPlugin`, the custom plugin of the JavaScript Bridge demo, with
 `HybridWebBridgeTestHarness` from the `HybridWebBridgeTesting` product: no web view, no page and no app
 window. The test bundle compiles `Demos/Bridge/GreetingPlugin.swift` itself instead of loading the app.
-Run the tests on any iOS simulator:
+`HybridWebDemoUITests` launches the app on the Standard Plugins demo and taps the native dialogs its page
+asks for, checking that the page receives the tapped button's answer; the package's own tests run without a
+host app, where UIKit never finishes presenting an alert. Run the tests on any iOS simulator:
 
 ```bash
 xcodebuild test -project HybridWebDemo.xcodeproj -scheme HybridWebDemo \

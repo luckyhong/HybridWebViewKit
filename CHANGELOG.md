@@ -5,6 +5,15 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+### Fixed
+- Native dialogs answered with the default instead of the tapped button: `ui.confirm` always answered
+  `{"confirmed": false}`, `ui.actionSheet` `{"index": null}`, and the page's `window.confirm()` and
+  `prompt()` returned `false` and `null`. When a button is tapped, UIKit calls the alert's
+  `viewDidDisappear` before the button's handler, and the fallback that answers dialogs closed without a tap
+  ran first. The fallback now waits for the next turn of the main queue; dialogs closed another way still
+  answer the default. Affected every release since 0.1.0. `HybridWebDemoUITests`, a new UI test target of the
+  example app, taps real dialogs of the Standard Plugins demo.
+
 ### Changed
 - The example app was rebuilt as a catalog with an interactive, offline demo for every feature, grouped by
   topic, with an About sheet, a shared event log and a `-DemoID` launch argument. The popup, external sign-in

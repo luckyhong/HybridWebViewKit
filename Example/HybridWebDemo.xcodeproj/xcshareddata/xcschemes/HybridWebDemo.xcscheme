@@ -51,6 +51,17 @@
                ReferencedContainer = "container:HybridWebDemo.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "75D8D585BB0C2657F2CA1BB8"
+               BuildableName = "HybridWebDemoUITests.xctest"
+               BlueprintName = "HybridWebDemoUITests"
+               ReferencedContainer = "container:HybridWebDemo.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

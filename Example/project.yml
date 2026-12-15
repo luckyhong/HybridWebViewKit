@@ -85,6 +85,20 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "6.0"
         CODE_SIGN_STYLE: Automatic
+  HybridWebDemoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    # Launches the app and taps native dialogs that unit tests without a host app cannot show.
+    sources:
+      - HybridWebDemoUITests
+    dependencies:
+      - target: HybridWebDemo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.HybridWebDemoUITests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
 schemes:
   HybridWebDemo:
     build:
@@ -96,3 +110,4 @@ schemes:
       config: Debug
       targets:
         - HybridWebDemoTests
+        - HybridWebDemoUITests

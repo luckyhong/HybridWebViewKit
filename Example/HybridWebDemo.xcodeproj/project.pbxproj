@@ -44,6 +44,7 @@
 		95218524789B2B158BEAD076 /* HybridWebViewKit in Frameworks */ = {isa = PBXBuildFile; productRef = D1DAF97C50871C3D44454713 /* HybridWebViewKit */; };
 		9E6789468F9F8ECB3070916B /* access.html in Resources */ = {isa = PBXBuildFile; fileRef = 8BA78D7E92FA47261709ED7E /* access.html */; };
 		A48EB290A38B44F5E1C74FAA /* navigation-replaced.html in Resources */ = {isa = PBXBuildFile; fileRef = 7E7C64B649D72DA2AE362451 /* navigation-replaced.html */; };
+		A6661AE419BA998C53E3F5B0 /* DialogAnswerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CED49AF23E8DF6D1502EA8B /* DialogAnswerUITests.swift */; };
 		A92CFAABBE45AAD285F6449F /* DemoLocalServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC468AA5A6477416ACCEDBD3 /* DemoLocalServer.swift */; };
 		AC3FA2291CF3D8DABD4A5F1A /* SwiftUIContainerDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35AD4BE25FC572649B5E6821 /* SwiftUIContainerDemo.swift */; };
 		AE6300647A56664D2866ABCE /* auth-denied.html in Resources */ = {isa = PBXBuildFile; fileRef = 8AC69253A6ADDF599517203F /* auth-denied.html */; };
@@ -70,14 +71,27 @@
 		FAAF1E1D942474E7B9F730D0 /* DemoIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAD3FB27056C5D21B6E45494 /* DemoIcon.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		BEFCCB4364152968B5DD9B28 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6A26101FF33621FDF63D362F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 658EACCBCBAD51AEE237F6E6;
+			remoteInfo = HybridWebDemo;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		063D3B43686E894FE7351501 /* browser-article.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "browser-article.html"; sourceTree = "<group>"; };
 		0831A65CC39B49495B5641CE /* DemoWebContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoWebContent.swift; sourceTree = "<group>"; };
 		0A1540D040803C0A5FB0D00F /* DemoChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoChrome.swift; sourceTree = "<group>"; };
+		0CED49AF23E8DF6D1502EA8B /* DialogAnswerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogAnswerUITests.swift; sourceTree = "<group>"; };
 		1171A01140CF88226908DE35 /* EventLogDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventLogDemo.swift; sourceTree = "<group>"; };
+		126CBDE8ACF60B31B515782E /* hungry-borg-ae7793 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "hungry-borg-ae7793"; path = ..; sourceTree = SOURCE_ROOT; };
 		129CBAFD0C78DFB7F612E315 /* DownloadsDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsDemo.swift; sourceTree = "<group>"; };
 		13A994E51986CA31292DCCB0 /* CookiesDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookiesDemo.swift; sourceTree = "<group>"; };
 		1A5996FD61876773B876CC2A /* BridgeBasicsDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeBasicsDemo.swift; sourceTree = "<group>"; };
+		1D854908C650A6F585382120 /* HybridWebDemoUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HybridWebDemoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1FA18B8EB68F0CE955420312 /* cookies.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = cookies.html; sourceTree = "<group>"; };
 		20B83860AD2953333A49D2FC /* DevicePluginsDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicePluginsDemo.swift; sourceTree = "<group>"; };
 		24C613BCBFC68883C3110F4B /* DemoContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoContext.swift; sourceTree = "<group>"; };
@@ -99,7 +113,6 @@
 		7C0C6B9F483E478640615F7A /* browser.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = browser.html; sourceTree = "<group>"; };
 		7E7C64B649D72DA2AE362451 /* navigation-replaced.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "navigation-replaced.html"; sourceTree = "<group>"; };
 		805872FE468AD2F2AB79D4A7 /* loading.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = loading.html; sourceTree = "<group>"; };
-		86F21BA1F97E8CA50D758376 /* HybridWebViewKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HybridWebViewKit; path = ..; sourceTree = SOURCE_ROOT; };
 		8AC69253A6ADDF599517203F /* auth-denied.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "auth-denied.html"; sourceTree = "<group>"; };
 		8B549036062A69177B44B63C /* StandardPluginsDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StandardPluginsDemo.swift; sourceTree = "<group>"; };
 		8BA78D7E92FA47261709ED7E /* access.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = access.html; sourceTree = "<group>"; };
@@ -190,6 +203,7 @@
 			children = (
 				C9B5172CFB15A7E58EBC3B60 /* HybridWebDemo */,
 				9C08103CA5EA82ACA2A027EC /* HybridWebDemoTests */,
+				593BA4FD9FC107021343850B /* HybridWebDemoUITests */,
 				3AE79C87DF861BFCAD6765E9 /* Packages */,
 				C262C34BD404D597A8D6959C /* Products */,
 			);
@@ -210,7 +224,7 @@
 		3AE79C87DF861BFCAD6765E9 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				86F21BA1F97E8CA50D758376 /* HybridWebViewKit */,
+				126CBDE8ACF60B31B515782E /* hungry-borg-ae7793 */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -227,6 +241,14 @@
 				448E28C6AAF1BEA37EC2B3CF /* EventLogViewController.swift */,
 			);
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		593BA4FD9FC107021343850B /* HybridWebDemoUITests */ = {
+			isa = PBXGroup;
+			children = (
+				0CED49AF23E8DF6D1502EA8B /* DialogAnswerUITests.swift */,
+			);
+			path = HybridWebDemoUITests;
 			sourceTree = "<group>";
 		};
 		8C7A17BE6372F2A53FEF7131 /* Basics */ = {
@@ -301,6 +323,7 @@
 			children = (
 				C967F1687DCB759B74D0C1C3 /* HybridWebDemo.app */,
 				9ACDCB19ABA6F0E126A12AEC /* HybridWebDemoTests.xctest */,
+				1D854908C650A6F585382120 /* HybridWebDemoUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -393,6 +416,24 @@
 			productReference = 9ACDCB19ABA6F0E126A12AEC /* HybridWebDemoTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		75D8D585BB0C2657F2CA1BB8 /* HybridWebDemoUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E164C05F4A64AF722FF87536 /* Build configuration list for PBXNativeTarget "HybridWebDemoUITests" */;
+			buildPhases = (
+				13DF268B374EFC6423FD32F5 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				27D2A9415D5E1FB45810A940 /* PBXTargetDependency */,
+			);
+			name = HybridWebDemoUITests;
+			packageProductDependencies = (
+			);
+			productName = HybridWebDemoUITests;
+			productReference = 1D854908C650A6F585382120 /* HybridWebDemoUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -407,6 +448,10 @@
 					};
 					727AFBD57845714FFD540D40 = {
 						ProvisioningStyle = Automatic;
+					};
+					75D8D585BB0C2657F2CA1BB8 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = 658EACCBCBAD51AEE237F6E6;
 					};
 				};
 			};
@@ -429,6 +474,7 @@
 			targets = (
 				658EACCBCBAD51AEE237F6E6 /* HybridWebDemo */,
 				727AFBD57845714FFD540D40 /* HybridWebDemoTests */,
+				75D8D585BB0C2657F2CA1BB8 /* HybridWebDemoUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -467,6 +513,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		13DF268B374EFC6423FD32F5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A6661AE419BA998C53E3F5B0 /* DialogAnswerUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B981A0CA801F151E6F3ACFD6 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -514,6 +568,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		27D2A9415D5E1FB45810A940 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 658EACCBCBAD51AEE237F6E6 /* HybridWebDemo */;
+			targetProxy = BEFCCB4364152968B5DD9B28 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		27E112B521DF60C806096D88 /* Debug */ = {
@@ -628,6 +690,44 @@
 			};
 			name = Release;
 		};
+		DABA62D5C837E93FC18617A2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.HybridWebDemoUITests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = HybridWebDemo;
+			};
+			name = Release;
+		};
+		EC11ECBD7BCBE9CDA39B6056 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.HybridWebDemoUITests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = HybridWebDemo;
+			};
+			name = Debug;
+		};
 		F8B8F754708DBB88DC6D1B24 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -735,6 +835,15 @@
 			buildConfigurations = (
 				27E112B521DF60C806096D88 /* Debug */,
 				D1445DE8E59BC7D3C4187C9A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E164C05F4A64AF722FF87536 /* Build configuration list for PBXNativeTarget "HybridWebDemoUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EC11ECBD7BCBE9CDA39B6056 /* Debug */,
+				DABA62D5C837E93FC18617A2 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
