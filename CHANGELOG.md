@@ -5,6 +5,14 @@ All notable changes to this package are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-15
+
+### Changed
+- Library sources stay within 120 columns, so apps that vendor the package and lint it with that common limit
+  need no exceptions. The root SwiftLint `line_length` limit is now 120 (was 160); `Tests/` and
+  `Example/HybridWebDemo/` keep 160 through nested configurations. Only line wrapping changed; no API or behavior
+  changes.
+
 ## [0.3.1] - 2026-12-15
 
 ### Fixed
@@ -347,7 +355,8 @@ First public release.
 - Published as a standalone open-source repository under the MIT License, with GitHub Actions CI,
   contribution guidelines and `scripts/` for tests and package checks.
 
-[Unreleased]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/luckyhong/HybridWebViewKit/compare/v0.1.0...v0.2.0

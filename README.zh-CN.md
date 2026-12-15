@@ -143,7 +143,7 @@ https://github.com/luckyhong/HybridWebViewKit.git
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/luckyhong/HybridWebViewKit.git", from: "0.3.1"),
+    .package(url: "https://github.com/luckyhong/HybridWebViewKit.git", from: "0.3.2"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [
