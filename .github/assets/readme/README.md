@@ -33,3 +33,30 @@ ffmpeg -y -i raw.png -vf scale=400:-2:flags=lanczos screen-bridge-light.png
 
 xcrun simctl status_bar $SIM clear
 ```
+
+## Hero animation
+
+`hero-bridge.gif` (390 px wide, 12 fps, about 9 seconds, light appearance only), recorded from
+`-DemoID standard-plugins` on the same simulator after scrolling to the *Interface* group:
+
+1. *Show an alert*: the page calls `ui.alert` and the app presents a native alert;
+2. *Got It*: the call resolves and the result appears in the page console;
+3. *Set the title*: `navigation.setTitle` changes the native title;
+4. *Add bar buttons*: `navigation.setButtons` adds native bar buttons.
+
+`simctl` writes a frame only when the screen changes and drops the last moments when the recording stops,
+so the final state is a screenshot held for 2.6 seconds at the end.
+
+```bash
+xcrun simctl io $SIM recordVideo --codec h264 --force raw.mp4   # stop with Ctrl-C
+xcrun simctl io $SIM screenshot final.png                       # the screen after the last step
+F="[0:v]fps=30,trim=start=1.6,setpts=PTS-STARTPTS,fps=12,scale=390:-2:flags=lanczos[a];\
+[1:v]loop=loop=-1:size=1,trim=duration=2.6,fps=12,scale=390:-2:flags=lanczos,setpts=PTS-STARTPTS[b];\
+[a][b]concat=n=2:v=1[v]"
+ffmpeg -y -i raw.mp4 -i final.png -filter_complex "$F" -map "[v]" -c:v libx264 -crf 12 -pix_fmt yuv420p cut.mp4
+ffmpeg -y -i cut.mp4 -vf palettegen=stats_mode=diff palette.png
+ffmpeg -y -i cut.mp4 -i palette.png \
+  -lavfi "[0:v][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" -loop 0 hero-bridge.gif
+```
+
+`trim=start=1.6` keeps one second of the page before the alert appears; adjust it to your recording.
