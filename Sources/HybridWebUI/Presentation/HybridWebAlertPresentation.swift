@@ -29,7 +29,12 @@ package enum HybridWebAlertPresentation {
                     answered = true
                     continuation.resume(returning: answer)
                 }
-                alert.onDisappear = { finish(defaultAnswer) }
+                alert.onDisappear = {
+                    // When a button is tapped, UIKit first finishes dismissing the alert, which calls
+                    // `viewDidDisappear`, and only then, in the same turn of the main queue, calls the
+                    // button's handler. Falling back to the default on the next turn lets that answer win.
+                    DispatchQueue.main.async { finish(defaultAnswer) }
+                }
                 build(alert, finish)
                 if let popover = alert.popoverPresentationController {
                     // Action sheets on iPad need an anchor; center it without an arrow.
